@@ -1,0 +1,301 @@
+// Headless playtest for Jumbie Road: drives the real page in Chromium with real taps (phone) and keys (desktop), plays
+// a whole run to dawn, checks layout, saves, menus and accounts, saves screenshots to playtest-output/ and exits 1 on
+// any failure or page error. Run from this game's folder: node tools/playtest.js  (needs playwright or playwright-core)
+const path = require('path');
+const fs = require('fs');
+const { chromium } = (() => { try { return require('playwright'); } catch { return require('playwright-core'); } })();
+const { serve } = require('./server');
+
+let url;
+const out = path.resolve(__dirname, '..', 'playtest-output');
+fs.mkdirSync(out, { recursive: true });
+const failures = [];
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `  (${detail})` : ''}`);
+  if (!ok) failures.push(name);
+};
+const PHONE = { viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+
+async function open(browser, options) {
+  const ctx = await browser.newContext(options);
+  await ctx.addInitScript(() => { window.jrSpeed = 0.05; }); // animations 20× faster
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location()?.url ?? ''}`.trim()); });
+  await page.goto(url);
+  await page.waitForFunction(() => !!window.jr, null, { timeout: 20000 });
+  const tap = sel => (options.hasTouch ? page.locator(sel).first().tap({ timeout: 8000 }) : page.locator(sel).first().click({ timeout: 8000 }));
+  const shot = file => page.screenshot({ path: path.join(out, file) }).catch(e => check(`screenshot ${file}`, false, e.message.split('\n')[0]));
+  const view = () => page.evaluate(() => (jr.state === 'run' ? document.getElementById('stage').className.slice(2) : jr.state));
+  const idle = () => page.waitForFunction(() => !jr.busy, null, { timeout: 15000 });
+  return { ctx, page, errors, tap, shot, view, idle };
+}
+const visible = (page, id) => page.evaluate(i => !document.getElementById(i).hidden && !document.getElementById('ui').hidden, id);
+
+// One step of a simple player, through the real buttons. Picks rooms it hasn't seen yet so a run visits them all.
+async function act(T, seenViews, opts = {}) {
+  const { page, tap, view, idle } = T;
+  await idle();
+  const v = await view();
+  seenViews.add(v);
+  if (v === 'map') {
+    const pick = await page.evaluate(seen => { // head for the nearest kind of room not seen yet
+      const N = jr.run.map.nodes, wanted = n => ['shop', 'rest', 'event', 'chest'].includes(n.type) && !seen.includes(n.type);
+      const dist = (id, d = 0) => (wanted(N[id]) ? d : N[id].next.length ? Math.min(...N[id].next.map(x => dist(x, d + 1))) : 99);
+      const best = choices(jr.run).reduce((a, b) => (dist(b.id) < dist(a.id) ? b : a));
+      return `.node.can[data-node="${best.id}"]`;
+    }, [...seenViews]);
+    await tap(pick);
+  } else if (v === 'fight') {
+    const f = await page.evaluate(god => {
+      const C = jr.C;
+      if (!C || C.over || C.phase !== 'player') return { wait: true };
+      if (god) C.p.hp = Math.max(C.p.hp, 45); // this run is about the screens, not survival
+      const i = C.hand.findIndex((c, k) => canPlay(C, k));
+      if (i < 0) return { end: true };
+      const t = needsTarget(C.hand[i]) && alive(C).length > 1 ? alive(C).reduce((a, e) => (e.hp < a.hp ? e : a)).i : null;
+      return { i, t };
+    }, !!opts.god);
+    if (f.wait) return page.waitForTimeout(40);
+    if (f.end) return tap('#endTurn');
+    await tap(`#hand [data-hand="${f.i}"]`);
+    await tap(f.t != null ? `#u-${f.t}` : `#hand [data-hand="${f.i}"]`);
+  } else if (v === 'reward') await tap('[data-take]');
+  else if (v === 'result') await tap('[data-action=resultOk]');
+  else if (v === 'pick') { await tap('[data-pick]'); await tap('[data-action=pickOk]'); }
+  else if (v === 'event') await tap('.opt:not([disabled])');
+  else if (v === 'shop') {
+    const i = await page.evaluate(() => jr.run.shop.cards.findIndex(w => !w.sold && w.price <= jr.run.gold));
+    await tap(i >= 0 && !seenViews.has('bought') ? `[data-buy="${i}"]` : '[data-action=leave]');
+    if (i >= 0) seenViews.add('bought');
+  } else if (v === 'rest') await tap('[data-action=rest]');
+  else if (v === 'chest') await tap('[data-action=chestOk]');
+}
+
+async function phone(browser) {
+  const T = await open(browser, PHONE), { page, tap, shot, view, idle, errors } = T;
+  const fitsWidth = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+  check('phone: opens on its own main menu', await visible(page, 'main'));
+  check('phone: the main menu has Back to Arcade (../)', await page.evaluate(() => document.querySelector('#main a').getAttribute('href') === '../'));
+  check('phone: no sideways scrolling on the menu', await fitsWidth());
+  await shot('phone-01-menu.png');
+
+  await tap('#main [data-action=new]');
+  check('phone: New run opens the map', (await view()) === 'map');
+  const starts = await page.locator('.node.can').count();
+  check('phone: the map offers at least two ways to start, and the Soucouyant at the top', starts >= 2 && (await page.locator('.node.boss').count()) === 1, `${starts} starts`);
+  check('phone: the map fits the width', await fitsWidth());
+  await shot('phone-02-map.png');
+
+  await tap('.node.can');
+  check('phone: a starting room is a fight', (await view()) === 'fight');
+  const info = await page.textContent('#info');
+  check('phone: the first fight teaches: tap a card, then tap again or tap a jumbie', /Tap a card/.test(info), info);
+  const lay = await page.evaluate(() => {
+    const inside = r => r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1;
+    const cards = [...document.querySelectorAll('#hand .card')].map(c => c.getBoundingClientRect());
+    const arts = [...document.querySelectorAll('.unit:not(.dead) .art')].map(a => a.getBoundingClientRect());
+    return { cards: cards.length, cardsIn: cards.every(inside), cardW: Math.round(cards[0].width), end: inside(document.getElementById('endTurn').getBoundingClientRect()),
+      arts: arts.every(inside), field: Math.round(document.getElementById('field').getBoundingClientRect().height), wide: document.documentElement.scrollWidth <= innerWidth };
+  });
+  check('phone: the fight fits: 5 cards, End turn and every creature on screen', lay.cards === 5 && lay.cardsIn && lay.end && lay.arts && lay.wide, JSON.stringify(lay));
+  check('phone: cards are big enough to tap (60px+) and the field has room', lay.cardW >= 60 && lay.field >= 220, JSON.stringify(lay));
+
+  const first = await page.evaluate(() => jr.C.hand.findIndex((c, k) => canPlay(jr.C, k)));
+  await tap(`#hand [data-hand="${first}"]`);
+  const lifted = await page.evaluate(() => ({ sel: !!document.querySelector('#hand .card.sel'), info: document.getElementById('info').textContent, name: cardDef(jr.C.hand[document.querySelector('#hand .card.sel')?.dataset.hand]).name }));
+  check('phone: tapping a card lifts it and explains it', lifted.sel && lifted.info.includes(lifted.name), JSON.stringify(lifted));
+  await shot('phone-03-fight-card.png');
+  const before = await page.evaluate(() => ({ beats: jr.C.p.beats, cost: cardDef(jr.C.hand[document.querySelector('#hand .card.sel').dataset.hand]).cost, foes: jr.C.enemies.map(e => e.hp + e.guard).join(), hand: jr.C.hand.length, many: alive(jr.C).length > 1, target: needsTarget(jr.C.hand[document.querySelector('#hand .card.sel').dataset.hand]) }));
+  await tap(before.target && before.many ? '.unit.target' : '#hand .card.sel');
+  await idle();
+  const after = await page.evaluate(() => ({ beats: jr.C?.p.beats, hand: jr.C?.hand.length, pops: document.querySelectorAll('#fx .pop').length, foes: jr.C?.enemies.map(e => e.hp + e.guard).join() }));
+  check('phone: playing it spends Beats and leaves the hand', after.beats === before.beats - before.cost && after.hand === before.hand - 1, `${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+  check('phone: a played card shows its effect (numbers pop up)', after.pops > 0 || after.foes !== before.foes, JSON.stringify(after));
+
+  await tap('#endTurn');
+  await idle();
+  const t2 = await page.evaluate(() => ({ turn: jr.C?.turn, acted: jr.C?.log.some(l => l.t === 'act'), hand: jr.C?.hand.length }));
+  check('phone: End turn: the jumbies act, then your next turn deals a fresh hand', t2.turn === 2 && t2.acted && t2.hand >= 5, JSON.stringify(t2));
+
+  await tap('#pauseBtn');
+  check('phone: the pause button opens the pause menu', await visible(page, 'pause'));
+  await tap('#pause [data-action=resume]');
+  await tap('#deckBtn');
+  const deck = await page.evaluate(() => ({ shown: document.querySelectorAll('#deckCards .card').length, deck: jr.run.deck.length, open: !document.getElementById('deckScreen').hidden }));
+  check('phone: the deck button shows your whole deck', deck.open && deck.shown === deck.deck, JSON.stringify(deck));
+  await shot('phone-04-deck.png');
+  await tap('#deckScreen [data-action=closeDeck]');
+  check('phone: closing the deck goes back to the fight', (await view()) === 'fight');
+
+  // A whole run to dawn, through every kind of room.
+  const seenViews = new Set(), shots = new Set(['fight']);
+  for (let n = 0; n < 2500 && (await view()) !== 'dawn'; n++) {
+    await idle();
+    const v = await view();
+    if (v === 'over') break;
+    if (!shots.has(v) && v !== 'map') { shots.add(v); await shot(`phone-05-${v}.png`); }
+    if (v === 'fight' && !shots.has('boss') && (await page.evaluate(() => jr.C?.kind === 'boss'))) { shots.add('boss'); await idle(); await shot('phone-06-boss.png'); }
+    await act(T, seenViews, { god: true });
+  }
+  const end = await view();
+  check('phone: a whole run reaches dawn after the Soucouyant', end === 'dawn', `ended on ${end}`);
+  const rooms = ['reward', 'event', 'shop', 'rest', 'chest'].filter(r => !seenViews.has(r));
+  check('phone: the run visited a reward, an event, the shop, a rest and the treasure', !rooms.length, `missed ${rooms.join(', ')}`);
+  check('phone: beating the Soucouyant counts on the run (score and stats)', await page.evaluate(() => jr.run.stats.bosses === 1 && jr.run.score > 400));
+  await shot('phone-07-dawn.png');
+  await tap('[data-action=nextNight]');
+  const n2 = await page.evaluate(() => ({ night: jr.run.night, hp: jr.run.hp === jr.run.maxHp, where: document.getElementById('where').textContent }));
+  check('phone: Walk another night: night 2, fully healed, a fresh map', n2.night === 2 && n2.hp && n2.where.includes('Night 2') && (await view()) === 'map', JSON.stringify(n2));
+
+  // Saves: leave mid-fight, come back with Continue, and the same fight starts over from its first turn.
+  await tap('.node.can');
+  if ((await view()) !== 'fight') { for (let n = 0; n < 40 && (await view()) !== 'map'; n++) await act(T, seenViews); await tap('.node.fight.can, .node.elite.can, .node.can'); }
+  await idle();
+  const fightA = await page.evaluate(() => jr.C && { foes: jr.C.enemies.map(e => `${e.key}:${e.maxHp}`).join(), hand: jr.C.hand.map(c => c.id).join(), floor: jr.run.floor });
+  if (fightA) {
+    await tap(`#hand [data-hand="0"]`);
+    await page.reload();
+    await page.waitForFunction(() => !!window.jr);
+    check('phone: after closing the page, the menu offers Continue', await page.isVisible('#contBtn'));
+    await tap('#contBtn');
+    await idle();
+    const fightB = await page.evaluate(() => jr.C && { foes: jr.C.enemies.map(e => `${e.key}:${e.maxHp}`).join(), hand: jr.C.hand.map(c => c.id).join(), floor: jr.run.floor, fresh: jr.C.turn === 1 && jr.C.enemies.every(e => e.hp === e.maxHp || e.st.burn) });
+    check('phone: Continue restarts the same fight from its first turn', JSON.stringify(fightA) === JSON.stringify({ foes: fightB?.foes, hand: fightB?.hand, floor: fightB?.floor }) && fightB.fresh, `${JSON.stringify(fightA)} vs ${JSON.stringify(fightB)}`);
+  } else check('phone: found a fight to test saving', false);
+
+  // Losing: let the jumbies win.
+  for (let n = 0; n < 60 && (await view()) === 'fight'; n++) {
+    await idle();
+    await page.evaluate(() => { if (jr.C && jr.C.phase === 'player') { jr.C.p.hp = 1; jr.C.p.guard = 0; } });
+    if ((await view()) === 'fight') await tap('#endTurn').catch(() => {});
+  }
+  await page.waitForFunction(() => jr.state === 'over', null, { timeout: 15000 }).catch(() => {});
+  const over = await page.evaluate(() => ({ shown: !document.getElementById('over').hidden, title: document.getElementById('overTitle').textContent, who: document.getElementById('overWho').textContent, score: document.getElementById('overScore').textContent, saved: !!localStorage.getItem('jr-run') }));
+  check('phone: losing shows The road ends, where you fell, how close it was, and the score', over.shown && over.title === 'THE ROAD ENDS' && /Night 2, floor \d+/.test(over.who) && /HP left/.test(over.who) && /Score \d/.test(over.score), JSON.stringify(over));
+  check('phone: a lost run is no longer saved', !over.saved);
+  await shot('phone-08-over.png');
+  await tap('#over [data-action=again]');
+  check('phone: Play again starts a new run on night 1', (await view()) === 'map' && (await page.evaluate(() => jr.run.night === 1 && jr.run.score === 0)));
+  check('phone: no page errors', !errors.length, errors.slice(0, 3).join(' | '));
+  await T.ctx.close();
+}
+
+// Desktop: the Daily road, played with the keyboard.
+async function desktop(browser) {
+  const T = await open(browser, { viewport: { width: 1280, height: 800 } }), { page, tap, shot, view, idle, errors } = T;
+  await shot('desktop-01-menu.png');
+  await tap('#main [data-action=daily]');
+  const d = await page.evaluate(() => ({ seed: jr.run.seed, daily: jr.run.daily, where: document.getElementById('where').textContent }));
+  check('desktop: the Daily road uses the date as its seed', /^DAY\d{6}$/.test(d.seed) && d.daily && d.where.includes('Daily'), JSON.stringify(d));
+  await shot('desktop-02-map.png');
+  await tap('.node.can');
+  await idle();
+  const k0 = await page.evaluate(() => ({ beats: jr.C.p.beats, i: jr.C.hand.findIndex((c, k) => canPlay(jr.C, k)) }));
+  await page.keyboard.press(String(k0.i + 1));
+  check('desktop: a number key lifts that card', await page.evaluate(i => document.querySelector('#hand .card.sel')?.dataset.hand === String(i), k0.i));
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await idle();
+  check('desktop: Enter plays it', await page.evaluate(b => jr.C.p.beats < b, k0.beats));
+  await shot('desktop-03-fight.png');
+  await page.keyboard.press('e');
+  await idle();
+  check('desktop: E ends the turn', await page.evaluate(() => jr.C.turn === 2));
+  const lay = await page.evaluate(() => {
+    const inside = r => r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+    return { cards: [...document.querySelectorAll('#hand .card')].every(c => inside(c.getBoundingClientRect())), end: inside(document.getElementById('endTurn').getBoundingClientRect()), cardW: Math.round(document.querySelector('#hand .card').getBoundingClientRect().width) };
+  });
+  check('desktop: big cards, all on screen', lay.cards && lay.end && lay.cardW >= 100, JSON.stringify(lay));
+  await page.keyboard.press('Escape');
+  check('desktop: Esc pauses', await visible(page, 'pause'));
+  await page.keyboard.press('Escape');
+  check('desktop: Esc again resumes', (await view()) === 'fight');
+  const seenViews = new Set();
+  for (let n = 0; n < 200; n++) { await idle(); if ((await view()) !== 'fight') break; await act(T, seenViews, { god: true }); }
+  check('desktop: winning the fight offers a card', (await view()) === 'reward');
+  await shot('desktop-04-reward.png');
+  check('desktop: no page errors', !errors.length, errors.slice(0, 3).join(' | '));
+  await T.ctx.close();
+}
+
+// A phone held sideways: the fight still fits.
+async function landscape(browser) {
+  const T = await open(browser, { ...PHONE, viewport: { width: 812, height: 375 } }), { page, tap, shot, idle, errors } = T;
+  check('landscape: the main menu fits (it scrolls if it has to)', await page.evaluate(() => document.getElementById('main').getBoundingClientRect().height <= innerHeight));
+  await tap('#main [data-action=new]');
+  await shot('landscape-01-map.png');
+  await tap('.node.can');
+  await idle();
+  const lay = await page.evaluate(() => {
+    const inside = r => r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1;
+    return { cards: [...document.querySelectorAll('#hand .card')].every(c => inside(c.getBoundingClientRect())), end: inside(document.getElementById('endTurn').getBoundingClientRect()),
+      arts: [...document.querySelectorAll('.unit:not(.dead) .art')].every(a => inside(a.getBoundingClientRect())), field: Math.round(document.getElementById('field').getBoundingClientRect().height) };
+  });
+  check('landscape: hand, End turn and every creature on screen', lay.cards && lay.end && lay.arts && lay.field >= 110, JSON.stringify(lay));
+  await shot('landscape-02-fight.png');
+  check('landscape: no page errors', !errors.length, errors.slice(0, 3).join(' | '));
+  await T.ctx.close();
+}
+
+// Sign-in and the leaderboard. A guest reads the real shared board; signed-in screens use a stand-in account.
+async function accountChecks(browser) {
+  const T = await open(browser, PHONE), { page, tap, shot, errors } = T;
+  const shown = sel => page.evaluate(q => [...document.querySelectorAll(q)].filter(e => !e.hidden && e.offsetParent).length, sel);
+  check('account: a guest sees Sign in with Google on the main menu', (await shown('#main button.signin')) === 1 && (await shown('#main .acct')) === 0);
+  await tap('#main [data-action=board]');
+  await page.waitForFunction(() => document.getElementById('boardYou').textContent !== 'Loading...', null, { timeout: 15000 });
+  const guest = await page.evaluate(() => ({ you: document.getElementById('boardYou').textContent, join: !document.querySelector('#board .signin').hidden }));
+  check('account: the leaderboard loads from the shared backend for a guest, with a sign-in button', !guest.you.startsWith("Couldn't") && guest.join, JSON.stringify(guest));
+  await tap('#board [data-board=daily]');
+  await page.waitForFunction(() => document.getElementById('boardYou').textContent !== 'Loading...', null, { timeout: 15000 });
+  check("account: the Today's road tab loads", await page.evaluate(() => !document.getElementById('boardYou').textContent.startsWith("Couldn't") && document.querySelector('[data-board=daily]').classList.contains('on')));
+  await tap('#board [data-action=back]');
+  check('account: Back from the leaderboard returns to the main menu', await visible(page, 'main'));
+
+  await page.evaluate(() => {
+    window.__posted = [];
+    Object.assign(account, {
+      user: { id: 'me' }, name: 'Moko Fan',
+      post: async (score, mode) => { __posted.push(`${mode}:${score}`); return true; },
+      standing: async () => ({ rank: 3, of: 12, score: 420 }),
+      top: async () => [{ name: '<img src=x onerror=alert(1)>', score: 900, me: false }, { name: 'Moko Fan', score: 420, me: true }],
+      sync: async data => data,
+    });
+    updateAccount();
+  });
+  check('account: signed in, the menu says who you are and hides Sign in', await page.evaluate(() => document.querySelector('#main .acctName').textContent === 'Moko Fan' && [...document.querySelectorAll('#main .signin')].every(e => e.hidden)));
+  await tap('#main [data-action=board]');
+  await page.waitForFunction(() => document.querySelectorAll('#boardList li').length === 2, null, { timeout: 5000 });
+  const board = await page.evaluate(() => ({ me: document.querySelector('#boardList li.me .n')?.textContent, injected: !!document.querySelector('#boardList img') }));
+  check('account: the board highlights you, and names show as plain text', board.me === 'Moko Fan' && !board.injected, JSON.stringify(board));
+  await shot('account-01-board.png');
+  await tap('#board [data-action=back]');
+  await page.evaluate(() => { store.set('jr-posted', 0); newGame(true); jr.run.score = 420; ui.lossText = 'Night 1, floor 4 of 13.'; gameOver(false); });
+  await page.waitForFunction(() => document.getElementById('overRank').textContent.includes('#3'), null, { timeout: 5000 }).catch(() => {});
+  const over = await page.evaluate(() => ({ rank: document.getElementById('overRank').textContent, posted: __posted }));
+  check('account: a daily run posts to the best-run board and the daily board, and shows your rank', over.rank === "Today's road: #3 of 12 players" && over.posted.includes(':420') && over.posted.some(p => /^daily-\d{4}-\d\d-\d\d:420$/.test(p)), JSON.stringify(over));
+  await shot('account-02-over.png');
+  check('account: no page errors', !errors.length, errors.slice(0, 3).join(' | '));
+  await T.ctx.close();
+}
+
+(async () => {
+  const server = await serve(path.resolve(__dirname, '..'));
+  url = `${server.url}/index.html`;
+  const browser = await chromium.launch();
+  try {
+    await phone(browser);
+    await desktop(browser);
+    await landscape(browser);
+    await accountChecks(browser);
+  } catch (e) {
+    check('playtest ran to the end', false, e.message.split('\n')[0]);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  console.log(failures.length ? `\n${failures.length} check(s) failed` : '\nall checks passed');
+  process.exit(failures.length ? 1 : 0);
+})();

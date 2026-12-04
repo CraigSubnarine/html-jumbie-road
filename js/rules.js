@@ -1,0 +1,516 @@
+// Jumbie Road rules: seeded randomness, the map, combat, rewards, shop, events and score. No DOM, so tools/check.js
+// runs it in Node. Plain script (globals), loaded after data.js. The run is plain JSON (saved between map steps);
+// a fight (C) is rebuilt from the run and its seed, so a fight you leave restarts the same way.
+
+// ---------- Seeded randomness ----------
+function hashStr(s) {
+  let h = 1779033703 ^ s.length;
+  for (let i = 0; i < s.length; i++) { h = Math.imul(h ^ s.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+  h = Math.imul(h ^ (h >>> 16), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+const rng = seed => ({ s: hashStr(String(seed)) }); // a plain object, so it saves with the run
+function rand(r) { // mulberry32
+  let t = (r.s = (r.s + 0x6D2B79F5) >>> 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const ri = (r, a, b) => a + Math.floor(rand(r) * (b - a + 1));
+const pick = (r, arr) => arr[Math.floor(rand(r) * arr.length)];
+function shuffle(r, arr) {
+  for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rand(r) * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  return arr;
+}
+// A marble bag: draws without putting back and refills when empty, so bad streaks can't run on (playbook:
+// "Randomness that feels fair"). `skip` passes over items that don't fit right now (already offered, already owned).
+const bag = all => ({ all: [...all], left: [] });
+function fromBag(b, r, skip = () => false) {
+  if (!b.left.some(x => !skip(x))) b.left.push(...shuffle(r, [...b.all])); // ponytail: refill early when nothing left fits
+  const i = b.left.findIndex(x => !skip(x));
+  return b.left.splice(Math.max(i, 0), 1)[0];
+}
+
+// ---------- The run ----------
+const pool = rarity => Object.keys(CARDS).filter(k => CARDS[k].rarity === rarity);
+const hasCharm = (run, k) => run.charms.includes(k);
+const cardDef = c => { const d = CARDS[c.id]; return c.up && d.up ? { ...d, ...d.up, name: d.name + '+' } : d; };
+const canUpgrade = c => !c.up && !!CARDS[c.id].up;
+
+function newRun(seed, { daily = false } = {}) {
+  const run = {
+    v: 1, seed: String(seed), daily, night: 1, hp: HERO.hp, maxHp: HERO.hp, gold: 75, score: 0,
+    deck: HERO.deck.map(id => ({ id, up: false })), charms: [HERO.charm],
+    stats: { fights: 0, elites: 0, bosses: 0, perfect: 0 }, rareBonus: 0, removeCost: TUNE.price.remove, nextFight: null,
+    r: { cards: rng(seed + '/cards'), charms: rng(seed + '/charms') },
+    bags: { common: bag(pool('common')), uncommon: bag(pool('uncommon')), rare: bag(pool('rare')), charms: bag(Object.keys(CHARMS).filter(k => k !== HERO.charm)) },
+  };
+  startNight(run);
+  return run;
+}
+// Each night is a fresh map with its own encounter and event bags. Later nights are harder (enemy scale).
+function startNight(run) {
+  const s = `${run.seed}/n${run.night}`;
+  Object.assign(run.r, { map: rng(s + '/map'), enc: rng(s + '/enc'), events: rng(s + '/events'), misc: rng(s + '/misc') });
+  Object.assign(run.bags, { early: bag(ACT.early.map(String)), normal: bag(ACT.normal.map(String)), elite: bag(ACT.elites.map(String)), events: bag(Object.keys(EVENTS)) });
+  run.map = genMap(run.r.map);
+  Object.assign(run, { pos: null, floor: 0, fightsTonight: 0, lastEnc: null, fight: null, reward: null, shop: null, event: null });
+}
+function addScore(run, pts) { run.score += Math.round(pts * (1 + TUNE.score.nightMult * (run.night - 1))); }
+
+// ---------- The map: rows of rooms joined by paths that never cross ----------
+function genMap(r) {
+  const R = ACT.floors, COLS = TUNE.mapCols, nodes = [], edges = new Set();
+  const nodeAt = (row, col) => nodes.find(n => n.row === row && n.col === col) ?? nodes[nodes.push({ id: nodes.length, row, col, type: null, next: [] }) - 1];
+  let firstStart = -1;
+  for (let p = 0; p < TUNE.mapPaths; p++) {
+    let col = ri(r, 0, COLS - 1);
+    if (p === 1 && col === firstStart) col = (col + ri(r, 1, COLS - 1)) % COLS; // at least two ways to start
+    if (p === 0) firstStart = col;
+    let prev = nodeAt(0, col);
+    for (let row = 1; row < R; row++) {
+      const steps = shuffle(r, [-1, 0, 1]).filter(dc => col + dc >= 0 && col + dc < COLS && !(dc && edges.has(`${row}:${col + dc}>${col}`)));
+      col += steps[0] ?? 0;
+      edges.add(`${row}:${prev.col}>${col}`);
+      const n = nodeAt(row, col);
+      if (!prev.next.includes(n.id)) prev.next.push(n.id);
+      prev = n;
+    }
+  }
+  const boss = { id: nodes.length, row: R, col: (COLS - 1) / 2, type: 'boss', next: [] };
+  for (const n of nodes) if (n.row === R - 1) n.next = [boss.id];
+  nodes.push(boss);
+  // Room types, row by row. Elites and rests not too early; no two elites, rests or shops in a row.
+  const parents = id => nodes.filter(n => n.next.includes(id));
+  const mid = Math.floor(R / 2);
+  for (const n of [...nodes].sort((a, b) => a.row - b.row)) {
+    if (n.type) continue;
+    if (n.row === 0) { n.type = 'fight'; continue; }
+    if (n.row === mid) { n.type = 'chest'; continue; }
+    if (n.row === R - 1) { n.type = 'rest'; continue; }
+    for (let tries = 0; tries < 6 && !n.type; tries++) {
+      let x = rand(r), t = 'fight';
+      for (const [k, w] of Object.entries(TUNE.rooms)) { if (x < w) { t = k; break; } x -= w; }
+      if ((t === 'elite' || t === 'rest') && n.row < 4) continue;
+      if (t === 'rest' && n.row === R - 2) continue;
+      if (t === 'shop' && n.row < 2) continue;
+      if (t !== 'fight' && t !== 'event' && parents(n.id).some(p => p.type === t)) continue;
+      n.type = t;
+    }
+    n.type ??= 'fight';
+  }
+  // Every night has at least one shop and one elite somewhere.
+  for (const need of ['shop', 'elite']) {
+    if (nodes.some(n => n.type === need)) continue;
+    const spots = nodes.filter(n => n.type === 'fight' && n.row >= 4 && n.row <= R - 3 && !parents(n.id).some(p => p.type === need));
+    if (spots.length) pick(r, spots).type = need;
+  }
+  return { nodes };
+}
+const choices = run => (run.pos == null ? run.map.nodes.filter(n => n.row === 0) : run.map.nodes[run.pos].next.map(id => run.map.nodes[id]));
+// Steps onto a room. Returns its type, or null if it isn't reachable from here.
+function enterNode(run, id) {
+  const n = run.map.nodes[id];
+  if (!n || !choices(run).includes(n)) return null;
+  run.pos = id;
+  run.floor = n.row + 1;
+  addScore(run, TUNE.score.floor);
+  if (n.type === 'fight' || n.type === 'elite' || n.type === 'boss') prepareFight(run, n.type);
+  else if (n.type === 'shop') makeShop(run);
+  else if (n.type === 'event') run.event = fromBag(run.bags.events, run.r.events);
+  else if (n.type === 'chest') { run.chest = drawCharm(run); if (run.chest) gainCharm(run, run.chest); else run.gold += 50; }
+  return n.type;
+}
+
+// ---------- Fights ----------
+function prepareFight(run, kind) {
+  let enemies;
+  if (kind === 'boss') enemies = ACT.boss;
+  else if (kind === 'elite') enemies = fromBag(run.bags.elite, run.r.enc).split(',');
+  else {
+    const b = run.fightsTonight < 3 ? run.bags.early : run.bags.normal;
+    enemies = fromBag(b, run.r.enc, x => x === run.lastEnc).split(','); // never the same fight twice in a row
+    run.lastEnc = String(enemies);
+  }
+  run.fight = { kind, enemies, n: run.fightsTonight++ };
+}
+const ST = () => ({ salted: 0, shaken: 0, burn: 0, might: 0 });
+const alive = C => C.enemies.filter(e => !e.dead);
+const phaseDef = e => (e.phase === 2 ? ENEMIES[e.key].phase2 : ENEMIES[e.key]);
+
+function startFight(run) {
+  const f = run.fight, s = `${run.seed}/n${run.night}/f${f.n}`, r = rng(s);
+  const scale = 1 + TUNE.nightScale * (run.night - 1);
+  const C = {
+    run, kind: f.kind, r, ai: rng(s + '/ai'), turn: 0, played: 0, phase: 'player', over: null, log: [], hpStart: run.hp,
+    p: { isPlayer: true, hp: run.hp, maxHp: run.maxHp, guard: 0, beats: 0, st: ST(), powers: {} },
+    enemies: f.enemies.map((key, i) => {
+      const d = ENEMIES[key], hp = Math.round(ri(r, d.hp[0], d.hp[1]) * scale);
+      return { i, key, name: d.name, art: d.art, hp, maxHp: hp, guard: 0, st: ST(), scale, saltX2: !!d.saltX2, phase: 1, step: 0, hist: [], intent: null, dead: false };
+    }),
+    draw: shuffle(r, run.deck.map((c, uid) => ({ uid, id: c.id, up: c.up }))), hand: [], discard: [], faded: [],
+  };
+  for (const e of C.enemies) {
+    if (hasCharm(run, 'beads')) addStatus(C, e, 'salted', 1);
+    if (hasCharm(run, 'bullHorn')) e.st.shaken += 1;
+    if (hasCharm(run, 'flambeau')) e.st.burn += 3;
+    for (const [k, n] of Object.entries(run.nextFight ?? {})) e.st[k] += n;
+    chooseIntent(C, e);
+    if (ENEMIES[e.key].taunts) C.log.push({ t: 'taunt', e: e.i, text: ENEMIES[e.key].taunts[0] });
+  }
+  run.nextFight = null;
+  if (hasCharm(run, 'cutlass')) C.p.st.might += 1;
+  startTurn(C);
+  return C;
+}
+
+// The next move: `first`, then the `cycle` in order, or a weighted pick that never repeats a move three times running.
+function chooseIntent(C, e) {
+  const d = phaseDef(e);
+  let mv;
+  if (e.step === 0 && d.first) mv = d.first;
+  else if (d.cycle) mv = d.cycle[(e.step - (d.first ? 1 : 0)) % d.cycle.length];
+  else {
+    const h = e.hist, banned = h.length >= 2 && h[h.length - 1] === h[h.length - 2] ? h[h.length - 1] : null;
+    const opts = Object.entries(d.weights).filter(([k]) => k !== banned), total = opts.reduce((a, [, w]) => a + w, 0);
+    let x = rand(C.ai) * total;
+    mv = opts.find(([, w]) => (x -= w) < 0)?.[0] ?? opts[0][0];
+  }
+  e.step++;
+  e.intent = mv;
+  e.hist.push(mv);
+}
+// What an enemy is about to do, with damage as it would land on you right now (for the intent bubble).
+function intentOf(C, e) {
+  if (e.dead || !e.intent) return null;
+  const mv = phaseDef(e).moves[e.intent], info = { name: mv.name };
+  for (const o of mv.ops) {
+    if (o.dmg != null) { info.dmg = dmgCalc(e, C.p, Math.round(o.dmg * e.scale)); info.hits = o.hits ?? 1; }
+    if (o.guard) info.guard = o.guard;
+    if (o.might) info.buff = true;
+    if (o.heal) info.heal = true;
+    if (o.salted || o.shaken || o.burn || o.addCard) info.debuff = true;
+  }
+  return info;
+}
+
+function dmgCalc(src, dst, base) {
+  let d = base + (src.st.might || 0);
+  if (src.st.shaken > 0) d *= 0.75;
+  if (dst && dst.st.salted > 0) d *= dst.saltX2 ? 2 : 1.5;
+  return Math.max(0, Math.floor(d));
+}
+const who = u => (u.isPlayer ? 'p' : u.i);
+// Damage after Guard. Returns the HP actually lost.
+function hurt(C, dst, amount) {
+  const blocked = Math.min(dst.guard, amount), lost = amount - blocked;
+  dst.guard -= blocked;
+  dst.hp -= lost;
+  C.log.push({ t: 'hit', to: who(dst), dmg: amount, blocked, lost });
+  afterHp(C, dst);
+  return lost;
+}
+function loseHp(C, u, n, why) {
+  u.hp -= n;
+  C.log.push({ t: 'hit', to: who(u), dmg: n, blocked: 0, lost: n, why });
+  afterHp(C, u);
+}
+function afterHp(C, u) {
+  if (u.hp > 0) {
+    const p2 = !u.isPlayer && ENEMIES[u.key].phase2;
+    if (p2 && u.phase === 1 && u.hp <= u.maxHp * p2.at) { // the Soucouyant sheds her skin
+      Object.assign(u, { phase: 2, step: 0, guard: 0, name: p2.name, art: p2.art });
+      chooseIntent(C, u);
+      C.log.push({ t: 'phase', e: u.i, text: ENEMIES[u.key].taunts?.[1] });
+    }
+    return;
+  }
+  u.hp = 0;
+  if (u.isPlayer) { C.over = 'lose'; return; }
+  if (u.dead) return;
+  u.dead = true;
+  u.intent = null;
+  C.log.push({ t: 'die', e: u.i });
+  if (!alive(C).length) C.over = 'win';
+}
+function addStatus(C, u, k, n) {
+  if (k === 'salted' && !u.isPlayer && hasCharm(C.run, 'saltPouch')) n += 1;
+  u.st[k] += n;
+  C.log.push({ t: 'status', to: who(u), k, n });
+}
+function tickBurn(C, u) {
+  if (u.st.burn <= 0 || u.dead) return;
+  loseHp(C, u, u.st.burn, 'burn');
+  if (u.isPlayer || !C.p.powers.fireDance) u.st.burn--;
+}
+// Statuses count down at the end of the round they matter in: Shaken on you after your turn, Salted on you after the
+// jumbies' turn (so the damage in an intent bubble is what lands), and both on jumbies after their turn.
+const tickDown = (u, keys = ['salted', 'shaken']) => { for (const k of keys) if (u.st[k] > 0) u.st[k]--; };
+
+function drawCards(C, n) {
+  for (let k = 0; k < n && C.hand.length < 10; k++) {
+    if (!C.draw.length) {
+      if (!C.discard.length) break;
+      C.draw = shuffle(C.r, C.discard);
+      C.discard = [];
+      C.log.push({ t: 'shuffle' });
+    }
+    C.hand.push(C.draw.pop());
+  }
+}
+function startTurn(C) {
+  const P = C.p;
+  C.turn++;
+  C.phase = 'player';
+  C.played = 0;
+  P.guard = 0;
+  tickBurn(C, P);
+  if (C.over) return;
+  P.beats = HERO.beats + (C.turn === 1 && hasCharm(C.run, 'tamboo') ? 1 : 0);
+  if (C.turn === 1 && hasCharm(C.run, 'blue')) P.guard += 8;
+  if (P.powers.spirit) P.st.might += P.powers.spirit;
+  if (P.powers.blessing) P.guard += P.powers.blessing;
+  drawCards(C, HERO.draw);
+}
+
+// ---------- Cards ----------
+const allOps = d => [...d.ops, ...(d.rhythm ?? [])];
+const needsTarget = c => allOps(cardDef(c)).some(o => ((o.dmg != null || o.salted || o.shaken || o.burn) && !o.all && !o.random) || o.dmgGuard);
+function canPlay(C, i) {
+  const c = C.hand[i];
+  if (!c || C.over || C.phase !== 'player') return false;
+  const d = cardDef(c);
+  return !d.unplayable && d.cost <= C.p.beats;
+}
+function playCard(C, i, ti) {
+  if (!canPlay(C, i)) return false;
+  const c = C.hand[i], d = cardDef(c);
+  let target = C.enemies[ti];
+  if (!target || target.dead) target = alive(C)[0];
+  C.p.beats -= d.cost;
+  C.hand.splice(i, 1);
+  C.played++;
+  C.log.push({ t: 'play', card: c, played: C.played, target: needsTarget(c) ? target.i : null });
+  playerOps(C, d.ops, target);
+  if (d.rhythm && C.played >= 3 && !C.over) { C.log.push({ t: 'rhythm' }); playerOps(C, d.rhythm, target); }
+  if (C.played === 3 && !C.over) {
+    if (C.p.powers.section) C.p.guard += C.p.powers.section;
+    if (hasCharm(C.run, 'steelpan')) drawCards(C, 1);
+  }
+  if (C.p.powers.band && !C.over) hurt(C, pick(C.r, alive(C)), C.p.powers.band);
+  (d.fade || d.type === 'power' ? C.faded : C.discard).push(c);
+  return true;
+}
+function playerOps(C, ops, target) {
+  const P = C.p;
+  for (const o of ops) {
+    if (C.over) return;
+    if (o.dmg != null || o.dmgGuard) {
+      for (let h = 0; h < (o.hits ?? 1) && !C.over; h++) {
+        const ts = o.all ? alive(C) : o.random ? [pick(C.r, alive(C))] : [target.dead ? null : target];
+        for (const t of ts) if (t && !t.dead) hurt(C, t, dmgCalc(P, t, o.dmgGuard ? P.guard : o.dmg));
+      }
+    }
+    if (o.guard) P.guard += o.guard;
+    if (o.heal) P.hp = Math.min(P.maxHp, P.hp + o.heal);
+    if (o.draw) drawCards(C, o.draw);
+    if (o.beats) P.beats += o.beats;
+    if (o.might) P.st.might += o.might;
+    for (const k of ['salted', 'shaken', 'burn']) if (o[k]) for (const t of o.all ? alive(C) : [target]) if (!t.dead) addStatus(C, t, k, o[k]);
+    if (o.power) P.powers[o.power[0]] = (P.powers[o.power[0]] ?? 0) + o.power[1];
+  }
+}
+function enemyOps(C, e, ops) {
+  const P = C.p;
+  for (const o of ops) {
+    if (C.over) return;
+    if (o.dmg != null) for (let h = 0; h < (o.hits ?? 1) && !C.over; h++) hurt(C, P, dmgCalc(e, P, Math.round(o.dmg * e.scale)));
+    if (o.guard) e.guard += o.guard;
+    if (o.might) e.st.might += o.might;
+    if (o.heal) e.hp = Math.min(e.maxHp, e.hp + Math.round(o.heal * e.scale));
+    for (const k of ['salted', 'shaken', 'burn']) if (o[k]) addStatus(C, P, k, o[k]);
+    if (o.addCard) for (let n = 0; n < o.addCard[1]; n++) C.draw.splice(ri(C.r, 0, C.draw.length), 0, { uid: 1000 + C.turn * 10 + n, id: o.addCard[0], up: false });
+  }
+}
+
+// ---------- Turns: you end yours, then each enemy acts in order (one call each, so the UI can animate them) ----------
+function endTurn(C) {
+  if (C.phase !== 'player' || C.over) return false;
+  for (const c of C.hand) (cardDef(c).fadeAtEnd ? C.faded : C.discard).push(c);
+  C.hand = [];
+  tickDown(C.p, ['shaken']);
+  C.phase = 'enemy';
+  for (const e of alive(C)) { e.guard = 0; tickBurn(C, e); }
+  return true;
+}
+function enemyAct(C, e) {
+  if (e.dead || C.over || C.phase !== 'enemy') return;
+  const mv = phaseDef(e).moves[e.intent];
+  C.log.push({ t: 'act', e: e.i, name: mv.name });
+  enemyOps(C, e, mv.ops);
+}
+function endEnemyTurn(C) {
+  if (C.over) return;
+  tickDown(C.p, ['salted']);
+  for (const e of alive(C)) { tickDown(e); chooseIntent(C, e); }
+  startTurn(C);
+}
+function enemyTurn(C) { // the whole enemy turn at once (bots and tests)
+  if (!endTurn(C)) return;
+  for (const e of C.enemies) enemyAct(C, e);
+  endEnemyTurn(C);
+}
+
+// ---------- After a fight ----------
+function fightWon(C) {
+  const run = C.run, kind = C.kind;
+  run.hp = C.p.hp;
+  run.stats[{ fight: 'fights', elite: 'elites', boss: 'bosses' }[kind]]++;
+  addScore(run, TUNE.score[kind]);
+  if (C.p.hp >= C.hpStart) { run.stats.perfect++; addScore(run, TUNE.score.perfect); }
+  if (hasCharm(run, 'cocoaTea')) run.hp = Math.min(run.maxHp, run.hp + 5);
+  const g = TUNE.gold[kind], gold = Math.round(ri(run.r.misc, g[0], g[1]) * (hasCharm(run, 'mauby') ? 1.25 : 1));
+  run.gold += gold;
+  const charm = kind === 'elite' ? drawCharm(run) : null;
+  if (charm) gainCharm(run, charm);
+  run.fight = null;
+  run.reward = { kind, gold, charm, cards: cardOffer(run, kind) };
+  return run.reward;
+}
+function fightLost(C) { C.run.hp = 0; C.run.fight = null; }
+
+// Rarity first, rarest first; the rare chance creeps up after each offer without one (playbook: "Rewards").
+function cardOffer(run, kind, n = 3) {
+  const t = TUNE.rarity[kind], ids = [];
+  let gotRare = false;
+  for (let k = 0; k < n; k++) {
+    const rarity = rand(run.r.cards) < t.rare + run.rareBonus ? 'rare' : rand(run.r.cards) < t.uncommon ? 'uncommon' : 'common';
+    gotRare ||= rarity === 'rare';
+    ids.push(fromBag(run.bags[rarity], run.r.cards, x => ids.includes(x)));
+  }
+  run.rareBonus = gotRare ? 0 : run.rareBonus + TUNE.rareStep;
+  return ids;
+}
+function takeCard(run, id) {
+  if (!run.reward?.cards.includes(id) && !run.pickRare?.includes(id)) return false;
+  run.deck.push({ id, up: false });
+  run.reward = null;
+  run.pickRare = null;
+  return true;
+}
+function skipCards(run) { run.reward = null; run.pickRare = null; }
+const drawCharm = run => { const k = fromBag(run.bags.charms, run.r.charms, x => hasCharm(run, x)); return hasCharm(run, k) ? null : k; };
+function gainCharm(run, k) {
+  run.charms.push(k);
+  if (k === 'calabash') { run.maxHp += 10; run.hp += 10; }
+}
+
+// ---------- Rest, shop, events ----------
+const restHeal = run => Math.round(run.maxHp * TUNE.rest) + (hasCharm(run, 'coconut') ? 15 : 0);
+function rest(run) { run.hp = Math.min(run.maxHp, run.hp + restHeal(run)); }
+function upgradeCard(run, i) { const c = run.deck[i]; if (!c || !canUpgrade(c)) return false; c.up = true; return true; }
+function removeCard(run, i) { if (!run.deck[i]) return false; run.deck.splice(i, 1); return true; }
+
+function makeShop(run) {
+  const r = rng(`${run.seed}/n${run.night}/shop${run.floor}`), cards = [];
+  for (const rarity of ['common', 'common', 'uncommon', 'uncommon', 'rare']) {
+    const id = fromBag(run.bags[rarity], r, x => cards.some(c => c.id === x));
+    cards.push({ id, price: ri(r, ...TUNE.price[rarity]), sold: false });
+  }
+  const charms = [];
+  for (let k = 0; k < 2; k++) {
+    const key = fromBag(run.bags.charms, r, x => hasCharm(run, x) || charms.some(c => c.key === x));
+    if (!hasCharm(run, key) && !charms.some(c => c.key === key)) charms.push({ key, price: ri(r, ...TUNE.price.charm), sold: false });
+  }
+  run.shop = { cards, charms, removed: false };
+}
+function buyCard(run, i) {
+  const s = run.shop?.cards[i];
+  if (!s || s.sold || run.gold < s.price) return false;
+  run.gold -= s.price;
+  s.sold = true;
+  run.deck.push({ id: s.id, up: false });
+  return true;
+}
+function buyCharm(run, i) {
+  const s = run.shop?.charms[i];
+  if (!s || s.sold || run.gold < s.price) return false;
+  run.gold -= s.price;
+  s.sold = true;
+  gainCharm(run, s.key);
+  return true;
+}
+function buyRemove(run, i) {
+  if (!run.shop || run.shop.removed || run.gold < run.removeCost || !removeCard(run, i)) return false;
+  run.gold -= run.removeCost;
+  run.removeCost += TUNE.price.removeStep;
+  run.shop.removed = true;
+  return true;
+}
+
+// An event choice. Returns { lines: [what happened], pending: 'remove' | 'pickRare' | null }.
+function chooseEvent(run, idx) {
+  const ev = EVENTS[run.event], opt = ev?.options[idx];
+  if (!opt || (opt.need?.gold && run.gold < opt.need.gold)) return null;
+  run.event = null;
+  return eventOutcome(run, opt.out);
+}
+function eventOutcome(run, out) {
+  const res = { lines: [], pending: null };
+  if (out.gamble) {
+    const won = rand(run.r.misc) < out.gamble[0];
+    res.lines.push(won ? 'Luck is with you!' : 'Not your night.');
+    const sub = eventOutcome(run, out.gamble[won ? 1 : 2]);
+    return { lines: [...res.lines, ...sub.lines], pending: sub.pending };
+  }
+  if (out.gold) { run.gold = Math.max(0, run.gold + out.gold); res.lines.push(`${out.gold > 0 ? '+' : ''}${out.gold} gold.`); }
+  if (out.maxHp) { run.maxHp += out.maxHp; run.hp += out.maxHp; res.lines.push(`+${out.maxHp} max HP.`); }
+  if (out.hp > 0) { const h = Math.min(out.hp, run.maxHp - run.hp); run.hp += h; res.lines.push(`Healed ${h} HP.`); }
+  if (out.hp < 0) { run.hp = Math.max(1, run.hp + out.hp); res.lines.push(`Lost ${-out.hp} HP.`); } // an event never kills you
+  if (out.charm) {
+    const k = out.charm === 'random' ? drawCharm(run) : hasCharm(run, out.charm) ? null : out.charm;
+    if (k) { gainCharm(run, k); res.lines.push(`Got ${CHARMS[k].name}.`); } else { run.gold += 50; res.lines.push('You already have it: +50 gold instead.'); }
+  }
+  if (out.upgrade) {
+    const ups = run.deck.map((c, i) => i).filter(i => canUpgrade(run.deck[i]));
+    if (ups.length) { const i = pick(run.r.misc, ups); run.deck[i].up = true; res.lines.push(`${CARDS[run.deck[i].id].name} was upgraded.`); }
+  }
+  if (out.addCard) { run.deck.push({ id: out.addCard, up: false }); res.lines.push(`${CARDS[out.addCard].name} joined your deck.`); }
+  if (out.nextFight) { run.nextFight = { ...out.nextFight }; res.lines.push('The jumbies will be busy counting.'); }
+  if (out.remove) res.pending = 'remove';
+  if (out.rareCard) { run.pickRare = cardOffer(run, 'boss'); res.pending = 'pickRare'; }
+  if (!res.lines.length && !res.pending) res.lines.push('You walk on.');
+  return res;
+}
+
+// After the boss: dawn. Walk another night (harder, full heal, the score multiplier rises) or go home.
+function nextNight(run) {
+  run.night++;
+  run.hp = run.maxHp;
+  startNight(run);
+}
+
+// ---------- Card text (built from the ops, so upgrades and Might always read right) ----------
+const STATUS_NAME = { salted: 'Salted', shaken: 'Shaken', burn: 'Burn' };
+function opText(o, C) {
+  const n = v => (C ? dmgCalc(C.p, null, v) : v);
+  if (o.dmgGuard) return 'Deal damage equal to your Guard.';
+  if (o.dmg != null) return `Deal ${n(o.dmg)} damage${o.hits > 1 ? ` ${o.hits} times` : ''}${o.all ? ' to ALL enemies' : o.random ? ' to a random enemy' : ''}.`;
+  if (o.guard) return `Gain ${o.guard} Guard.`;
+  if (o.heal) return `Heal ${o.heal} HP.`;
+  if (o.draw) return `Draw ${o.draw} card${o.draw > 1 ? 's' : ''}.`;
+  if (o.beats) return `Gain ${o.beats} Beats.`;
+  if (o.might) return `Gain ${o.might} Might.`;
+  if (o.power) return POWERS[o.power[0]].text(o.power[1]);
+  for (const k of Object.keys(STATUS_NAME)) if (o[k]) return `${o.all ? 'Every enemy gets' : 'Apply'} ${STATUS_NAME[k]} ${o[k]}.`;
+  return '';
+}
+function cardText(c, C) {
+  const d = cardDef(c);
+  if (d.text) return d.text;
+  let s = d.ops.map(o => opText(o, C)).join(' ');
+  if (d.rhythm) { const r = d.rhythm.map(o => opText(o, C)).join(' '); s += ` Rhythm: ${r[0].toLowerCase()}${r.slice(1)}`; }
+  if (d.fade) s += ' Fade.';
+  return s;
+}
