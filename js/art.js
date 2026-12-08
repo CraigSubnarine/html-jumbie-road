@@ -1,88 +1,131 @@
 // Jumbie Road art: SVG strings behind art keys, so real art can replace any of them later (an <img> per key).
-// Creatures are night silhouettes with glowing eyes and one accent colour; CSS adds the rim light.
-const INK = '#120d1f';
+// Fighters are drawn in colour with a dark outline, so they read on the night scene: the hero in warm Carnival colours,
+// each jumbie in its own. The event pictures are still night silhouettes with glowing eyes.
+const INK = "#120d1f";
+const LINE = "#1c1228", SKIN = "#8a5232";
+const O = `stroke="${LINE}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"`; // the outline on filled shapes
+// An arm, tail or chain: a dark outline stroke under a coloured one (the colour can be dashed, like chain links).
+const limb = (d, c, w = 3.5, dash = "") => `<path d="${d}" stroke="${LINE}" stroke-width="${w + 3}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
+  + `<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
 const eyes = (x1, y1, x2, y2, c = '#ffd84a', r = 3.2) =>
   `<circle class="glow" cx="${x1}" cy="${y1}" r="${r}" fill="${c}"/><circle class="glow" cx="${x2}" cy="${y2}" r="${r}" fill="${c}"/>`;
 const svg = (body, vb = '0 0 100 120') => `<svg viewBox="${vb}" preserveAspectRatio="xMidYMax meet" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`; // feet on the ground
 
 const ART = {
-  // The hero: a Moko Jumbie on tall stilts, striped costume, feathered hat.
+  // The hero: a Moko Jumbie in full Carnival colour (warm reds, gold and green: never mistaken for a jumbie).
   hero: svg(`
-    <g fill="${INK}">
-      <rect x="40" y="70" width="5" height="48" rx="2"/><rect x="55" y="70" width="5" height="48" rx="2"/>
-      <path d="M33 72 L50 36 L67 72 Z"/>
-      <circle cx="50" cy="28" r="9"/>
-      <path d="M38 22 Q50 2 62 22 Z"/>
-    </g>
-    <path d="M37 64 L63 64 M40 56 L60 56 M43 48 L57 48" stroke="#ff5a7a" stroke-width="3"/>
-    <path d="M44 14 Q40 0 48 6 M52 12 Q56 -2 60 8 M48 10 Q50 -4 54 4" stroke="#ffd84a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-    <path d="M33 50 L18 40 M67 50 L82 42" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>
-    <path d="M18 40 L12 34 M82 42 L90 36" stroke="#ff5a7a" stroke-width="3" stroke-linecap="round"/>
-    ${eyes(46, 28, 54, 28, '#fff2c4', 2)}`),
-  // Douen: a child-sized figure, huge straw hat, no face, feet on backwards.
+    <g ${O}>${[['#ff4d6d', -62], ['#ffd23a', -38], ['#2fc26b', -14], ['#38b6ff', 10], ['#ffd23a', 34], ['#ff4d6d', 58]]
+      .map(([c, a]) => `<ellipse cx="50" cy="14" rx="4.6" ry="11" fill="${c}" transform="rotate(${a} 50 27)"/>`).join('')}</g>
+    ${limb('M38 44 L18 34 M62 44 L82 36', '#ffd23a', 4.5)}
+    <path d="M17 34 Q11 46 18 54 Q23 62 16 72" stroke="#ff4d6d" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    <path d="M83 36 Q89 48 82 56 Q77 64 84 74" stroke="#38b6ff" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    <g ${O}><circle cx="17" cy="33.5" r="3" fill="${SKIN}"/><circle cx="83" cy="35.5" r="3" fill="${SKIN}"/>
+      <rect x="38.5" y="74" width="9" height="40" rx="2" fill="#e8344a"/><rect x="52.5" y="74" width="9" height="40" rx="2" fill="#e8344a"/></g>
+    <path d="M43 77 L43 112 M57 77 L57 112" stroke="#ffd23a" stroke-width="2.4"/>
+    <path d="M40 114 L46 114 L44.5 119 L41.5 119 Z M54 114 L60 114 L58.5 119 L55.5 119 Z" fill="#5a3a26" ${O}/>
+    <g ${O}><path d="M38 38 L62 38 L70 72 L30 72 Z" fill="#ffd23a"/>
+      <path d="M30 72 L35 78 L40 72 L45 78 L50 72 L55 78 L60 72 L65 78 L70 72 Z" fill="#2fc26b"/></g>
+    <path d="M34.5 53 L65.5 53 M32.5 62 L67.5 62" stroke="#e8344a" stroke-width="3"/>
+    <circle cx="50" cy="28" r="8.5" fill="${SKIN}" ${O}/>
+    <path d="M41.6 25.5 Q50 21.5 58.4 25.5 L57.6 30 Q50 27.5 42.4 30 Z" fill="#fff6e0" ${O} stroke-width="1.2"/>
+    <circle cx="46.5" cy="26.8" r="1.4" fill="${LINE}"/><circle cx="53.5" cy="26.8" r="1.4" fill="${LINE}"/>
+    <path d="M47 32.5 Q50 34.5 53 32.5" stroke="${LINE}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`),
+  // Douen: a child-sized figure in a green smock, huge straw hat, no face, feet on backwards.
   douen: svg(`
-    <ellipse cx="50" cy="52" rx="36" ry="9" fill="#c8a24a"/>
-    <path d="M30 52 Q50 20 70 52 Z" fill="#a8823a"/>
-    <g fill="${INK}"><path d="M38 58 Q50 54 62 58 L60 98 L40 98 Z"/>
-      <path d="M40 98 L30 104 L40 106 Z M60 98 L70 104 L60 106 Z"/></g>
-    ${eyes(44, 64, 56, 64, '#bff27a', 2.4)}`),
-  // Jumbie Bird: an owl, a death omen.
+    ${limb('M40 64 L30 84 M60 64 L70 82', SKIN)}
+    <g ${O}><path d="M39 60 Q50 56 61 60 L64 100 L60 97 L56 100 L52 97 L48 100 L44 97 L40 100 L36 100 Z" fill="#7aa070"/>
+      <rect x="41" y="99" width="5" height="12" fill="${SKIN}"/><rect x="54" y="99" width="5" height="12" fill="${SKIN}"/>
+      <ellipse cx="48.5" cy="113" rx="7" ry="3.2" fill="${SKIN}"/><ellipse cx="61.5" cy="113" rx="7" ry="3.2" fill="${SKIN}"/></g>
+    <path d="M45 76 L55 76 M47 86 L53 86" stroke="#55784c" stroke-width="2"/>
+    <ellipse cx="50" cy="64" rx="12" ry="9" fill="#2a1e34"/>
+    <g ${O}><ellipse cx="50" cy="52" rx="38" ry="9" fill="#e8c45a"/><path d="M32 51 Q50 16 68 51 Z" fill="#d4a845"/></g>
+    <path d="M34.5 45 Q50 39 65.5 45" stroke="#b83a2a" stroke-width="3" fill="none"/>
+    <path d="M20 53 L24 52 M76 53 L80 52 M28 56 L32 55 M68 56 L72 55" stroke="#b8902e" stroke-width="1.4"/>
+    ${eyes(45, 65, 55, 65, '#bff27a', 2.4)}`),
+  // Jumbie Bird: a brown owl on a branch, a death omen.
   bird: svg(`
-    <g fill="${INK}"><ellipse cx="50" cy="66" rx="24" ry="30"/>
-      <path d="M30 42 L26 26 L40 38 Z M70 42 L74 26 L60 38 Z"/>
-      <path d="M26 66 Q8 56 14 84 Z M74 66 Q92 56 86 84 Z"/></g>
-    <path d="M30 110 L70 110" stroke="#3a2a52" stroke-width="5" stroke-linecap="round"/>
-    <circle cx="40" cy="52" r="9" fill="#2a1d3d"/><circle cx="60" cy="52" r="9" fill="#2a1d3d"/>
-    ${eyes(40, 52, 60, 52, '#ff9a3a', 4.5)}
-    <path d="M47 60 L53 60 L50 67 Z" fill="#ff9a3a"/>`),
+    ${limb('M22 110 L78 110', '#7a5232', 5)}
+    <g ${O}><path d="M28 58 Q10 70 18 96 Q28 90 32 76 Z M72 58 Q90 70 82 96 Q72 90 68 76 Z" fill="#6a4a34"/>
+      <path d="M32 48 L28 30 L42 42 Z M68 48 L72 30 L58 42 Z" fill="#6a4a34"/>
+      <ellipse cx="50" cy="72" rx="24" ry="32" fill="#8a6448"/></g>
+    <ellipse cx="50" cy="85" rx="14" ry="17" fill="#d9b98a"/>
+    <path d="M44 76 L46 79 L48 76 M52 76 L54 79 L56 76 M45 86 L47 89 L49 86 M51 86 L53 89 L55 86 M44 96 L46 99 L48 96 M52 96 L54 99 L56 96" stroke="#8a6448" stroke-width="1.6" fill="none"/>
+    <g ${O}><circle cx="40" cy="56" r="10" fill="#e8d2a8"/><circle cx="60" cy="56" r="10" fill="#e8d2a8"/></g>
+    ${eyes(40, 56, 60, 56, '#ff9a3a', 5)}<circle cx="40" cy="56" r="2" fill="${LINE}"/><circle cx="60" cy="56" r="2" fill="${LINE}"/>
+    <path d="M46 63 L54 63 L50 71 Z" fill="#f0a830" ${O}/>
+    <path d="M40 103 L38 110 M44 104 L44 110 M56 104 L56 110 M60 103 L62 110" stroke="#f0a830" stroke-width="2.4" stroke-linecap="round"/>`),
   // Duppy: a drifting ghost.
   duppy: svg(`
-    <path d="M24 108 Q22 30 50 22 Q78 30 76 108 L68 98 L60 108 L50 98 L40 108 L32 98 Z" fill="#cfe6ff" opacity=".85"/>
-    <path d="M30 60 Q14 70 18 86 M70 60 Q86 70 82 86" stroke="#cfe6ff" stroke-width="5" fill="none" opacity=".7" stroke-linecap="round"/>
-    <ellipse cx="41" cy="50" rx="5" ry="7" fill="${INK}"/><ellipse cx="59" cy="50" rx="5" ry="7" fill="${INK}"/>
-    <ellipse cx="50" cy="68" rx="5" ry="8" fill="${INK}"/>`),
-  // Bacoo: a small mischievous spirit that lives in a bottle.
+    <path d="M30 60 Q14 70 18 88 M70 60 Q86 70 82 88" stroke="#7a8ab8" stroke-width="8.5" fill="none" stroke-linecap="round" opacity=".9"/>
+    <path d="M30 60 Q14 70 18 88 M70 60 Q86 70 82 88" stroke="#e6f0ff" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M24 108 Q22 30 50 22 Q78 30 76 108 L68 98 L60 108 L50 98 L40 108 L32 98 Z" fill="#e6f0ff" stroke="#7a8ab8" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M62 32 Q72 44 70 98" stroke="#bccbec" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <ellipse cx="41" cy="50" rx="5" ry="7" fill="${LINE}"/><ellipse cx="59" cy="50" rx="5" ry="7" fill="${LINE}"/>
+    ${eyes(41, 51, 59, 51, '#7ac8ff', 1.7)}
+    <ellipse cx="50" cy="68" rx="5" ry="8" fill="${LINE}"/>`),
+  // Bacoo: a small rust-red imp that lives in a green bottle.
   bacoo: svg(`
-    <path d="M64 112 L64 74 Q64 64 72 60 L72 48 L82 48 L82 60 Q90 64 90 74 L90 112 Z" fill="#3c7a4a" opacity=".85"/>
-    <g fill="${INK}"><circle cx="40" cy="58" r="16"/><path d="M26 70 Q40 66 54 70 L52 104 L28 104 Z"/>
-      <path d="M28 46 L20 30 L36 42 Z M52 46 L60 30 L44 42 Z"/>
-      <path d="M28 104 L24 112 L34 112 Z M52 104 L56 112 L46 112 Z"/></g>
-    ${eyes(34, 56, 46, 56, '#7af2a0', 3)}
-    <path d="M33 66 Q40 71 47 66" stroke="#7af2a0" stroke-width="2" fill="none"/>`),
-  // Rolling Calf: a huge bull wrapped in chains, eyes of fire.
+    <g ${O}><path d="M66 112 L66 76 Q66 66 74 62 L74 50 L82 50 L82 62 Q90 66 90 76 L90 112 Z" fill="#3c9a5a"/>
+      <rect x="73" y="43" width="10" height="8" rx="2" fill="#c8a070"/></g>
+    <path d="M70.5 78 L70.5 104" stroke="#9ae0b0" stroke-width="3" stroke-linecap="round"/>
+    ${limb('M29 76 L18 92 M51 76 L62 86', '#b0603a')}
+    <g ${O}><path d="M26 72 Q40 66 54 72 L52 104 L28 104 Z" fill="#b0603a"/>
+      <path d="M30 104 L26 112 L36 112 Z M50 104 L54 112 L44 112 Z" fill="#8a4428"/>
+      <path d="M28 52 L16 34 L36 46 Z M52 52 L64 34 L44 46 Z" fill="#b0603a"/>
+      <circle cx="40" cy="58" r="16" fill="#b0603a"/></g>
+    <ellipse cx="40" cy="88" rx="8" ry="10" fill="#d89068"/>
+    <ellipse cx="34" cy="56" rx="4.5" ry="4" fill="#3a1a10"/><ellipse cx="46" cy="56" rx="4.5" ry="4" fill="#3a1a10"/>
+    ${eyes(34, 56, 46, 56, '#7af2a0', 2.8)}
+    <path d="M32 65 Q40 72 48 65 Z" fill="#fff6e0" stroke="#3a1a10" stroke-width="1.8" stroke-linejoin="round"/>`),
+  // Rolling Calf: a huge red-brown bull wrapped in chains, eyes of fire.
   calf: svg(`
-    <g fill="${INK}"><ellipse cx="56" cy="70" rx="34" ry="22"/><circle cx="24" cy="56" r="15"/>
-      <path d="M14 46 Q4 34 12 30 Q14 40 20 44 Z M30 42 Q36 30 42 34 Q36 38 34 46 Z"/>
-      <rect x="32" y="84" width="7" height="26" rx="2"/><rect x="46" y="86" width="7" height="24" rx="2"/>
-      <rect x="66" y="86" width="7" height="24" rx="2"/><rect x="78" y="84" width="7" height="26" rx="2"/></g>
-    <path d="M30 62 Q56 80 88 62 M36 76 Q60 92 86 76" stroke="#8a8a9a" stroke-width="2.5" stroke-dasharray="4 3" fill="none"/>
-    ${eyes(18, 54, 28, 54, '#ff4a2a', 3.6)}`),
-  // Lagahoo: the werewolf who drags a coffin on a chain.
+    ${limb('M92 64 Q100 78 94 92', '#8a4636', 3)}
+    <g ${O} fill="#6a3428"><rect x="32" y="84" width="8" height="26" rx="2"/><rect x="46" y="86" width="8" height="24" rx="2"/>
+      <rect x="66" y="86" width="8" height="24" rx="2"/><rect x="78" y="84" width="8" height="26" rx="2"/></g>
+    <path d="M32 106 h8 v5 h-8 Z M46 106 h8 v5 h-8 Z M66 106 h8 v5 h-8 Z M78 106 h8 v5 h-8 Z" fill="#2a1a14"/>
+    <ellipse cx="58" cy="72" rx="34" ry="22" fill="#8a4636" ${O}/>
+    ${limb('M34 62 Q58 82 90 64 M38 78 Q62 94 88 80', '#c4c8d8', 2.6, '4 2.5')}
+    <g ${O}><path d="M14 50 Q2 40 8 30 Q12 42 20 46 Z M30 46 Q36 34 44 36 Q36 40 34 50 Z" fill="#efe2c0"/>
+      <ellipse cx="24" cy="60" rx="15" ry="14" fill="#8a4636"/><ellipse cx="17" cy="69" rx="9" ry="7" fill="#c07a62"/></g>
+    <circle cx="14" cy="68" r="1.4" fill="${LINE}"/><circle cx="20" cy="68" r="1.4" fill="${LINE}"/>
+    <circle cx="17" cy="75" r="3.4" fill="none" stroke="#ffd23a" stroke-width="1.8"/>
+    ${eyes(19, 57, 29, 57, '#ff4a2a', 3.6)}`),
+  // Lagahoo: a grey werewolf who drags a coffin on a chain.
   lagahoo: svg(`
-    <rect x="62" y="84" width="34" height="14" rx="3" fill="#3a2a22" transform="rotate(-12 79 91)"/>
-    <path d="M44 66 Q60 80 66 86" stroke="#8a8a9a" stroke-width="2.5" stroke-dasharray="4 3" fill="none"/>
-    <g fill="${INK}"><path d="M28 112 L32 60 Q34 40 50 36 Q64 40 64 60 L66 112 L54 112 L50 84 L44 112 Z"/>
-      <path d="M38 40 L34 16 L46 30 L50 24 L54 30 L64 16 L60 40 Q50 48 38 40 Z"/>
-      <path d="M32 60 L16 82 L22 84 M64 60 L76 78"/></g>
-    <path d="M32 60 L16 82 M64 60 L78 80" stroke="${INK}" stroke-width="7" stroke-linecap="round"/>
-    ${eyes(44, 34, 56, 34, '#ff3a3a', 2.8)}`),
-  // La Diablesse: a beautiful woman in a wide hat and long dress; one cow's hoof shows under the hem.
+    <rect x="64" y="86" width="34" height="15" rx="3" fill="#7a5030" ${O} transform="rotate(-12 81 93)"/>
+    <path d="M67 92 L96 86" stroke="#a87a50" stroke-width="2" transform="rotate(-2 81 93)"/>
+    ${limb('M32 84 Q50 92 66 90', '#c4c8d8', 2.4, '4 2.5')}
+    ${limb('M32 62 L16 84 M64 62 L78 80', '#74708e', 5)}
+    <path d="M16 84 L12 88 M16 84 L14 90 M78 80 L82 84 M78 80 L80 86" stroke="#fff6e0" stroke-width="1.6" stroke-linecap="round"/>
+    <g ${O}><path d="M28 112 L32 62 Q34 42 50 38 Q66 42 66 62 L68 112 L56 112 L50 86 L44 112 Z" fill="#74708e"/>
+      <path d="M36 42 L32 16 L44 30 L50 24 L56 30 L68 16 L64 42 Q50 52 36 42 Z" fill="#74708e"/></g>
+    <path d="M42 50 Q50 58 58 50 L56 70 Q50 74 44 70 Z" fill="#a8a4c0"/>
+    <path d="M43 38 Q50 44 57 38 L55 44 Q50 47 45 44 Z" fill="#a8a4c0" ${O} stroke-width="1.4"/>
+    <path d="M46 43 L47.5 47 L49 43 M51 43 L52.5 47 L54 43" fill="#fff6e0"/>
+    ${eyes(44, 33, 56, 33, '#ff3a3a', 2.8)}`),
+  // La Diablesse: a woman in a wide pink hat and a long red dress; one cow's hoof shows under the hem.
   diablesse: svg(`
-    <ellipse cx="50" cy="22" rx="30" ry="6" fill="#e0607a"/>
-    <path d="M38 22 Q50 4 62 22 Z" fill="#b04460"/>
-    <g fill="${INK}"><circle cx="50" cy="30" r="8"/><path d="M44 38 L56 38 L60 60 L76 108 L24 108 L40 60 Z"/>
-      <path d="M42 46 L28 64 M58 46 L70 62" stroke="${INK}" stroke-width="5" stroke-linecap="round"/></g>
-    <path d="M28 92 Q50 100 72 92" stroke="#e0607a" stroke-width="3" fill="none"/>
-    <path d="M60 108 L66 116 L72 108 Z" fill="#6a4a3a"/>
-    ${eyes(47, 30, 53, 30, '#ff7aa8', 1.8)}`),
-  // Soucouyant: an old woman in a headwrap, hunched, with a glow of fire behind her.
+    ${limb('M42 44 L28 64 M58 44 L72 60', SKIN)}
+    <g ${O}><path d="M42 38 L58 38 L62 60 L80 108 L20 108 L38 60 Z" fill="#c8304a"/>
+      <path d="M60 108 L66 117 L72 108 Z" fill="#5a3a2a"/><ellipse cx="37" cy="110" rx="6" ry="3" fill="${SKIN}"/></g>
+    <path d="M22 101 Q30 96 36 102 Q44 96 50 102 Q56 96 64 102 Q70 96 78 101 M31 86 Q50 92 69 86" stroke="#ffd0d8" stroke-width="2.4" fill="none"/>
+    <path d="M39 57 L61 57" stroke="#ffd23a" stroke-width="3"/>
+    <circle cx="50" cy="31" r="8" fill="${SKIN}" ${O}/>
+    <g ${O}><ellipse cx="50" cy="23" rx="31" ry="6.5" fill="#e86a8a"/><path d="M38 23 Q50 4 62 23 Z" fill="#b8406a"/></g>
+    <circle cx="60" cy="16" r="3" fill="#ffd23a" ${O} stroke-width="1.2"/>
+    ${eyes(47, 31, 53, 31, '#ff7aa8', 1.8)}`),
+  // Soucouyant: an old woman in a madras headwrap and a plum robe, with a glow of fire behind her.
   soucouyant: svg(`
-    <circle cx="50" cy="52" r="38" fill="#ff6a2a" opacity=".18"/>
-    <g fill="${INK}"><path d="M30 112 Q26 70 44 50 Q60 44 66 60 Q74 80 72 112 Z"/>
-      <circle cx="46" cy="40" r="12"/><path d="M34 36 Q46 16 60 34 Q52 28 34 36 Z"/>
-      <path d="M40 66 L18 76 L14 70 M62 66 L84 74 L88 68" stroke="${INK}" stroke-width="5" stroke-linecap="round"/></g>
-    <path d="M34 34 Q46 22 58 32" stroke="#ff6a2a" stroke-width="3" fill="none"/>
-    <path d="M14 70 L10 66 M14 70 L9 72 M88 68 L93 64 M88 68 L94 70" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="50" cy="56" r="42" fill="#ff6a2a" opacity=".22"/><circle cx="50" cy="56" r="30" fill="#ffb03a" opacity=".16"/>
+    ${limb('M40 66 L18 76 L14 70 M62 66 L84 74 L88 68', '#6a4030', 4)}
+    <path d="M14 70 L10 66 M14 70 L9 72 M88 68 L93 64 M88 68 L94 70" stroke="${LINE}" stroke-width="2" stroke-linecap="round"/>
+    <path d="M30 112 Q26 70 44 50 Q60 44 66 60 Q74 80 72 112 Z" fill="#7a4a8a" ${O}/>
+    <path d="M44 66 Q40 90 42 110 M58 66 Q62 90 60 110" stroke="#5a3270" stroke-width="2.2" fill="none"/>
+    <path d="M36 56 Q48 66 64 56 L62 64 Q48 72 38 64 Z" fill="#e8b030" ${O}/>
+    <circle cx="46" cy="41" r="11" fill="#6a4030" ${O}/>
+    <path d="M34 39 Q42 22 60 34 Q53 30 46 31 Q38 33 34 39 Z" fill="#e8662a" ${O}/>
+    <path d="M41 29 L42 34 M48 27.5 L49 32 M54 29.5 L55 33" stroke="#ffd23a" stroke-width="1.6"/>
+    <path d="M42 48 Q46 51 50 48" stroke="${LINE}" stroke-width="1.4" fill="none" stroke-linecap="round"/>
     ${eyes(42, 41, 51, 41, '#ff5a1a', 2.6)}`),
   // The Soucouyant out of her skin: a ball of fire.
   fireball: svg(`

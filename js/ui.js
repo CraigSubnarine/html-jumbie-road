@@ -12,9 +12,40 @@ const saveSettings = () => store.set('jr-settings', settings);
 let best = store.get('jr-best', 0);
 const seenHints = new Set(store.get('jr-hints', []));
 
-// ---------- Sound: tiny synth notes, no audio files. Phones only allow sound after a tap, so it starts on the first one. ----------
+// ---------- Sound: Kenney samples for hits (assets/sound), synth notes for the rest. Phones only allow sound after a tap, so it starts on the first one. ----------
 let audio;
-function unlockAudio() { try { audio ??= new AudioContext(); audio.resume(); } catch {} }
+const SAMPLE = {};
+function unlockAudio() {
+  try {
+    if (!audio) {
+      audio = new AudioContext();
+      // ponytail: a sample that fails to load or decode (old iPhones and .ogg) just leaves the synth sound in its place.
+      for (const f of ['hit.ogg', 'hitBig.ogg', 'hurt.ogg', 'block.ogg', 'lift.ogg', 'back.ogg', 'crickets.mp3'])
+        fetch(`assets/sound/${f}`).then(r => r.arrayBuffer()).then(b => audio.decodeAudioData(b)).then(buf => { SAMPLE[f.split('.')[0]] = buf; ambience(); }).catch(() => {});
+    }
+    audio.resume();
+  } catch {}
+}
+// Plays a loaded sample; false when it can't, so the caller falls back to a synth sound.
+function sample(k, vol = 0.5, loop = false) {
+  if (!SAMPLE[k] || !audio || !settings.sound) return false;
+  try {
+    const s = audio.createBufferSource(), g = audio.createGain();
+    s.buffer = SAMPLE[k];
+    s.loop = loop;
+    g.gain.value = vol;
+    s.connect(g).connect(audio.destination);
+    s.start();
+    return s;
+  } catch { return false; }
+}
+// Crickets under the whole run; quiet on menus, while paused and with sound off.
+let amb = null;
+function ambience() {
+  const on = settings.sound && run && (app.state === 'run' || app.state === 'sheet') && !document.hidden;
+  if (!on) { try { amb?.stop(); } catch {} amb = null; }
+  else amb ||= sample('crickets', 0.18, true) || null;
+}
 addEventListener('pointerup', unlockAudio);
 addEventListener('keydown', unlockAudio);
 function beep(freq, ms = 60, vol = 0.05, type = 'triangle', slide = 0) {
@@ -51,9 +82,11 @@ const buzz = ms => { if (settings.vibrate) try { navigator.vibrate?.(ms); } catc
 const PAN = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760];
 const sfx = {
   pan: n => { const f = PAN[Math.min(n, PAN.length - 1)]; beep(f, 340, 0.05, 'sine'); beep(f * 2.01, 150, 0.018, 'sine'); },
-  hit: big => { boom(big ? 220 : 110, big ? 0.16 : 0.1); beep(big ? 110 : 170, 90, 0.05, 'square', 0.5); },
-  hurt: () => { boom(240, 0.18); beep(95, 170, 0.07, 'sawtooth', 0.55); },
-  block: () => beep(900, 70, 0.03, 'square', 0.7),
+  hit: big => sample(big ? 'hitBig' : 'hit', big ? 0.7 : 0.55) || (boom(big ? 220 : 110, big ? 0.16 : 0.1), beep(big ? 110 : 170, 90, 0.05, 'square', 0.5)),
+  hurt: () => sample('hurt', 0.7) || (boom(240, 0.18), beep(95, 170, 0.07, 'sawtooth', 0.55)),
+  block: () => sample('block', 0.4) || beep(900, 70, 0.03, 'square', 0.7),
+  lift: () => sample('lift', 0.35) || beep(660, 40, 0.025),
+  back: () => sample('back', 0.35) || beep(440, 60, 0.025),
   status: () => beep(330, 130, 0.03, 'triangle', 0.7),
   die: () => { beep(320, 420, 0.05, 'sawtooth', 0.25); boom(320, 0.08); },
   rhythm: () => jingle([784, 988, 1175], 45),
@@ -99,6 +132,7 @@ function showScreen(id, push = false) {
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
   if (id) $(id).querySelector('.primary, button')?.focus({ preventScroll: true });
   $('game').hidden = !run || app.state === 'menu';
+  ambience();
 }
 function back() { const to = nav.pop() ?? (app.state === 'paused' ? 'pause' : app.state === 'over' ? 'over' : 'main'); showScreen(to, false); nav.length = 0; }
 function updateMain() {
@@ -193,12 +227,13 @@ const ROOM = { fight: 'Jumbies', elite: 'Strong jumbie', event: 'Folk tale', res
 const TYPE = { attack: 'Attack', skill: 'Skill', power: 'Power', curse: 'Curse' };
 const STS = [['salted', 'salt'], ['shaken', 'debuff'], ['burn', 'fire'], ['might', 'buff']];
 const ST_INFO = { salted: KEYWORDS.Salted, shaken: KEYWORDS.Shaken, burn: KEYWORDS.Burn, might: KEYWORDS.Might };
+const pic = k => PIC[k] ?? ICON[k] ?? ''; // the big game-icons.net picture (js/icons.js), else our line icon
 
 function cardHtml(c, o = {}) {
   const d = cardDef(c), rarity = CARDS[c.id].rarity;
   return `<button class="card ${d.type} ${rarity} ${c.up ? 'up' : ''} ${o.off ? 'off' : ''} ${o.sel ? 'sel' : ''} ${o.cls ?? ''}" ${o.attr ?? ''} aria-label="${d.name}">`
     + `${d.cost != null ? `<span class="cost">${d.cost}</span>` : ''}<span class="gem"></span><span class="nm">${d.name}</span>`
-    + `<span class="ic">${ICON[d.icon] ?? ''}</span><span class="tx">${cardText(c, o.C)}</span></button>`;
+    + `<span class="ic">${pic(d.icon)}</span><span class="tx">${cardText(c, o.C)}</span></button>`;
 }
 const kwHtml = text => Object.keys(KEYWORDS).filter(k => new RegExp(`\\b${k}\\b`).test(text)).map(k => `<span class="kw"><b>${k}:</b> ${KEYWORDS[k]}</span>`).join('');
 
@@ -233,7 +268,8 @@ function renderHud() {
   $('where').innerHTML = `<b>Night ${run.night}${run.daily ? ' · Daily' : ''}</b><br>${run.floor ? `Floor ${run.floor}/${ACT.floors + 1}` : 'Dusk'} · ${run.score.toLocaleString()} pts`;
   $('deckBtn').innerHTML = `${ICON.deck}<span>${run.deck.length}</span>`;
   $('pauseBtn').innerHTML = ICON.pause;
-  $('charms').innerHTML = run.charms.map(k => `<button class="charm" data-charm="${k}" aria-label="${CHARMS[k].name}">${ICON[CHARMS[k].icon]}</button>`).join('');
+  $('charms').innerHTML = run.charms.map(k => `<button class="charm" data-charm="${k}" aria-label="${CHARMS[k].name}">${pic(CHARMS[k].icon)}</button>`).join('');
+  ambience();
 }
 
 const VIEWS = {
@@ -263,7 +299,7 @@ const VIEWS = {
     return `<div class="view scroll">
       <h2>${!rw ? 'Old knowledge' : rw.kind === 'boss' ? 'The Soucouyant falls!' : 'Victory!'}</h2>
       ${rw ? `<p class="gain">${ICON.gold} +${rw.gold} gold</p>` : '<p>The roots whisper. Learn one of these:</p>'}
-      ${charm ? `<p class="gain">${ICON[charm.icon]} ${charm.name}: ${charm.text}</p>` : ''}
+      ${charm ? `<p class="gain">${pic(charm.icon)} ${charm.name}: ${charm.text}</p>` : ''}
       ${rw ? '<p>Add a card to your deck:</p>' : ''}
       <div class="cards">${ids.map(id => cardHtml({ id, up: false }, { attr: `data-take="${id}"`, cls: 'big' })).join('')}</div>
       <button data-action="skip">Skip</button></div>`;
@@ -298,7 +334,7 @@ const VIEWS = {
     return `<div class="view scroll"><h2>The Parlour</h2><p>Miss Ivy sells a little of everything from her front room. Tap something to buy it.</p>
       <div class="cards">${s.cards.map((w, i) => `<div class="ware ${w.sold ? 'sold' : ''}">${cardHtml({ id: w.id, up: false }, { attr: `data-buy="${i}" ${w.sold ? 'disabled' : ''}`, cls: 'big' })}
         <span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : `${ICON.gold}${w.price}`}</span></div>`).join('')}</div>
-      <div class="stack">${s.charms.map((w, i) => { const ch = CHARMS[w.key]; return `<button class="charmware ${w.sold ? 'sold' : ''}" data-buycharm="${i}" ${w.sold ? 'disabled' : ''}>${ICON[ch.icon]}<div><b>${ch.name}</b><span>${ch.text}</span></div><span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : ICON.gold + w.price}</span></button>`; }).join('')}
+      <div class="stack">${s.charms.map((w, i) => { const ch = CHARMS[w.key]; return `<button class="charmware ${w.sold ? 'sold' : ''}" data-buycharm="${i}" ${w.sold ? 'disabled' : ''}>${pic(ch.icon)}<div><b>${ch.name}</b><span>${ch.text}</span></div><span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : ICON.gold + w.price}</span></button>`; }).join('')}
         <button data-action="shopRemove" ${s.removed ? 'disabled' : ''}>${s.removed ? 'Card removed' : `Remove a card · ${run.removeCost} gold`}</button>
         <button class="primary" data-action="leave">Leave</button></div></div>`;
   },
@@ -312,7 +348,7 @@ const VIEWS = {
     const ch = CHARMS[run.chest];
     return `<div class="view scroll"><div class="pic" style="color:var(--gold);width:90px;height:90px">${ICON.chest}</div><h2>Treasure</h2>
       <p>Someone buried a box by the roadside.</p>
-      ${ch ? `<p class="gain">${ICON[ch.icon]} ${ch.name}</p><p>${ch.text}</p>` : `<p class="gain">${ICON.gold} +50 gold</p>`}
+      ${ch ? `<p class="gain">${pic(ch.icon)} ${ch.name}</p><p>${ch.text}</p>` : `<p class="gain">${ICON.gold} +50 gold</p>`}
       <button class="primary" data-action="chestOk">Continue</button></div>`;
   },
 
@@ -329,8 +365,9 @@ function unitHtml(u, aiming = false, aimed = false) {
   const sts = STS.filter(([k]) => u.st[k] > 0).map(([k, icon]) => `<span class="st ${k}">${ICON[icon]}${u.st[k]}</span>`).join('')
     + (p ? Object.entries(u.powers).map(([k, n]) => `<span class="st pow">${ICON[CARDS[k === 'band' ? 'steelBand' : k].icon]}${n}</span>`).join('') : '');
   return `<button class="${cls}" id="u-${p ? 'p' : u.i}" data-unit="${p ? 'p' : u.i}" aria-label="${p ? HERO.name : u.name}">
-    ${p ? '<div class="intent ghost"></div>' : intentHtml(u)}
+    ${p ? '<div class="intent you">YOU</div>' : intentHtml(u)}
     <div class="art">${ART[p ? 'hero' : u.art]}</div>
+    <div class="who">${p ? HERO.name : u.name}</div>
     <div class="hprow">${u.guard ? `<span class="grd">${ICON.guard}${u.guard}</span>` : ''}<div class="bar ${u.guard ? 'guarded' : ''}"><i style="width:${(100 * u.hp) / u.maxHp}%"></i><b>${u.hp}/${u.maxHp}</b></div></div>
     <div class="sts">${sts}</div></button>`;
 }
@@ -360,19 +397,20 @@ function infoHtml() {
   if (sel != null) {
     const c = C.hand[sel], d = cardDef(c), text = cardText(c, C);
     const why = d.unplayable ? "This card can't be played." : d.cost > C.p.beats ? 'Not enough Beats.'
-      : needsTarget(c) && alive(C).length > 1 ? 'Tap a jumbie to play it on them.' : 'Tap it again to play it.';
+      : needsTarget(c) && alive(C).length > 1 ? 'Drag it onto a jumbie, or tap one.' : 'Drag it up, or tap it again, to play it.';
     return `<b>${d.name}</b> · ${TYPE[d.type]} · ${text} <span class="why">${why}</span>${kwHtml(text)}`;
   }
   if (ui.info) return ui.info;
   if (ui.hint) return `<span class="hint">${ui.hint}</span>`;
-  return `Turn ${C.turn}. Tap a card.`;
+  return `Turn ${C.turn}. Drag a card onto a jumbie, or tap it to read it.`;
 }
-// Creatures grow to fill the field: as big as the width per jumbie and the field's height allow.
+// Creatures grow to fill the field: as big as the field's width (you at 1.2× plus every jumbie) and height allow.
 function fitField() {
-  const f = $('field'), foes = f.querySelector('.foes'), scale = e => (ENEMIES[e.key].boss ? 1.5 : ENEMIES[e.key].elite ? 1.2 : 1);
-  const s = Math.max(1.2, ...C.enemies.map(scale)), byW = foes.clientWidth / C.enemies.length / Math.max(...C.enemies.map(scale)) - 6;
-  const byH = (f.clientHeight - 90) / (1.2 * s);
-  f.style.setProperty('--art', `${Math.max(40, Math.min(byW, byH, 150))}px`);
+  const f = $('field'), scale = e => (ENEMIES[e.key].boss ? 1.5 : ENEMIES[e.key].elite ? 1.2 : 1);
+  const s = Math.max(1.2, ...C.enemies.map(scale));
+  const byW = (f.clientWidth - 12 - 8 * (C.enemies.length + 1)) / (1.2 + C.enemies.reduce((a, e) => a + scale(e), 0));
+  const byH = (f.clientHeight - 92 - (f.querySelector('.who')?.offsetHeight ?? 0)) / (1.2 * s); // room for the bubble, bar and statuses (and names, when shown)
+  f.style.setProperty('--art', `${Math.max(40, Math.min(byW, byH, 230))}px`);
 }
 // Cards in the hand overlap when there are too many to fit side by side.
 function fitHand() {
@@ -394,7 +432,7 @@ function drawMap() {
   });
   const lines = N.flatMap(n => n.next.map(id => {
     const a = at(n), b = at(N[id]), w = walked.has(`${n.id}>${id}`);
-    return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${w ? '#ffd84a' : '#6a5aa0'}" stroke-width="${w ? 4 : 2.5}" stroke-dasharray="${w ? '' : '2 7'}" stroke-linecap="round"/>`;
+    return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${w ? '#ffd84a' : '#a49ae6'}" stroke-width="${w ? 4 : 2.5}" stroke-dasharray="${w ? '' : '2 7'}" stroke-linecap="round"/>`;
   })).join('');
   box.innerHTML = `<svg class="paths" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${lines}</svg>`
     + N.map(n => {
@@ -422,6 +460,14 @@ function pop(el, text, cls, k = 0) {
   if (!el) return;
   const c = center(el);
   fxEl(`pop ${cls}`, text, c.x + ((k % 3) - 1) * 14, c.y - k * 6, T(k * 110));
+}
+// A tinted Kenney particle (assets/fx) flashing over a fighter.
+function burst(el, img, color, size = 100, k = 0) {
+  if (!el) return;
+  const c = center(el), d = fxEl('burst', '', c.x, c.y + 10, T(k * 110));
+  Object.assign(d.style, { width: `${size}px`, height: `${size}px`, animationDuration: `${T(500)}ms` });
+  d.style.setProperty('--m', `url(assets/fx/${img}.png)`);
+  d.style.setProperty('--c', color);
 }
 function restart(el, cls) { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
 function banner(text) { const f = $('field')?.getBoundingClientRect(); if (f) fxEl('banner', text, f.left + f.width / 2, f.top + f.height * 0.42); }
@@ -458,11 +504,17 @@ function flushLog() {
     else if (L.t === 'rhythm') { banner('Rhythm!'); sfx.rhythm(); }
     else if (L.t === 'hit') {
       const mine = L.to === 'p', big = L.lost >= (mine ? 10 : 15);
-      if (!L.lost) { pop(el, 'Blocked', 'blk', k); later(sfx.block); continue; }
+      if (!L.lost) { pop(el, 'Blocked', 'blk', k); burst(el, 'circle3', '#8ac0ff', 110, k); later(sfx.block); continue; }
       pop(el, mine ? `-${L.lost}` : String(L.lost), L.why === 'burn' ? 'dmg burn' : mine ? 'hurt' : big ? 'dmg big' : 'dmg', k);
+      if (L.why === 'burn') burst(el, 'muzzle2', '#ff9a3a', 110, k);
+      else burst(el, mine ? 'scratch1' : big ? 'star6' : 'slash3', mine ? '#ff4a5a' : big ? '#ffe066' : '#fff6d0', big ? 170 : 120, k);
       later(() => { restart(el, 'hit'); if (mine) { sfx.hurt(); buzz(big ? 60 : 30); } else sfx.hit(big); if (big) nudge(); });
-    } else if (L.t === 'status') { pop(el, `${STATUS_NAME[L.k]} ${L.n}`, `st ${L.k}`, k); later(sfx.status); }
-    else if (L.t === 'die') { later(() => { ghostOut(el); sfx.die(); }); }
+    } else if (L.t === 'status') {
+      pop(el, `${STATUS_NAME[L.k]} ${L.n}`, `st ${L.k}`, k);
+      burst(el, 'magic4', { salted: '#ffffff', shaken: '#9ad0ff', burn: '#ff9a3a' }[L.k] ?? '#ff8080', 110, k);
+      later(sfx.status);
+    }
+    else if (L.t === 'die') { later(() => { ghostOut(el); burst(el, 'smoke4', '#b8a8d8', 180); sfx.die(); }); }
     else if (L.t === 'act') restart(el, 'act');
     else if (L.t === 'phase') { banner('She sheds her skin!'); speech(el, L.text); boom(500, 0.2); buzz(80); nudge(); }
     else if (L.t === 'taunt') speech(el, L.text);
@@ -479,8 +531,9 @@ function beginFight() {
   busy = false;
   ui.info = null;
   aim = alive(C)[0].i;
-  hint('tap', 'Tap a card to read it. Tap it again, or tap a jumbie, to play it.');
+  hint('drag', 'Drag a card onto a jumbie to play it. Tap a card to read it first.');
   render();
+  deal();
   flushLog();
   if (C.kind !== 'fight') banner(C.kind === 'boss' ? 'The Soucouyant!' : ENEMIES[C.enemies[0].key].name);
 }
@@ -490,8 +543,14 @@ function select(i) {
   sel = i;
   ui.info = null;
   if (needsTarget(C.hand[i]) && (C.enemies[aim]?.dead ?? true)) aim = alive(C)[0].i;
-  sfx.click();
+  sfx.lift();
   render();
+}
+// A fresh hand flies in from the left, one card after another.
+function deal() {
+  const h = $('hand');
+  [...h.children].forEach((el, k) => Object.assign(el.style, { animationDuration: `${T(320)}ms`, animationDelay: `${T(k * 70)}ms` }));
+  h.classList.add('deal');
 }
 // Plays the lifted card: on `ti`, or (keyboard/second tap) on the aimed jumbie when that's not ambiguous.
 function playSelected(byKey, ti = null) {
@@ -504,8 +563,8 @@ function playSelected(byKey, ti = null) {
   }
   play(sel, ti);
 }
-async function play(i, ti) {
-  const c = C.hand[i], cardEl = document.querySelector(`#hand [data-hand="${i}"]`), from = cardEl?.getBoundingClientRect(), myC = C;
+async function play(i, ti, fromRect) {
+  const c = C.hand[i], cardEl = document.querySelector(`#hand [data-hand="${i}"]`), from = fromRect ?? cardEl?.getBoundingClientRect(), myC = C;
   if (!playCard(C, i, ti)) return;
   busy = true;
   sel = null;
@@ -534,8 +593,11 @@ async function endPlayerTurn() {
   sel = null;
   ui.info = null;
   ui.hint = null;
+  const left = [...document.querySelectorAll('#hand .card')].map((el, k) => [C.hand[k], el.getBoundingClientRect()]);
   endTurn(C);
   render();
+  const used = document.querySelector('[data-pile="discard"]');
+  left.forEach(([c, r], k) => setTimeout(() => flyCard(c, r, used), T(k * 45))); // the cards you kept go to the Used pile
   flushLog();
   if (C.over) return fightOver(myC);
   for (const e of C.enemies) {
@@ -549,6 +611,7 @@ async function endPlayerTurn() {
   if (!(await beat(420, myC))) return;
   endEnemyTurn(C);
   render();
+  deal();
   flushLog();
   if (C.over) return fightOver(myC);
   busy = false;
@@ -735,6 +798,7 @@ $('ui').addEventListener('click', e => {
   else if (a === 'back') back();
 });
 $('game').addEventListener('click', e => {
+  if (eatClick) { eatClick = false; return; } // the click a drag leaves behind isn't a tap
   if (app.state !== 'run') return;
   const b = e.target.closest('button');
   if (!b) {
@@ -774,6 +838,74 @@ $('game').addEventListener('click', e => {
   if (a === 'nextNight') { nextNight(run); Object.assign(run, { dawn: false, path: [], room: null }); jingle([523, 659, 784, 1047, 1319], 90); return render(); }
   if (a === 'home') return gameOver(true);
 });
+// ---------- Drag a card onto a jumbie (touch or mouse). A tap that doesn't move still lifts the card, as before. ----------
+let drag = null, eatClick = false;
+const unlight = () => document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
+// Where card i dropped at (x, y) lands: a jumbie's index, 'field' for a card that needs no target, or null (back to the hand).
+function dropAt(x, y, i) {
+  const f = $('field')?.getBoundingClientRect();
+  if (!f || y < f.top || y > f.bottom) return null;
+  if (!needsTarget(C.hand[i])) return 'field';
+  if (x < unitEl('p').getBoundingClientRect().right) return null;
+  let best = null, bd = Infinity; // ponytail: the nearest jumbie by x, so a sloppy drop still lands (they stand in one row)
+  for (const e of alive(C)) {
+    const r = unitEl(e.i).getBoundingClientRect(), d = Math.abs(x - (r.left + r.width / 2));
+    if (d < bd) [best, bd] = [e.i, d];
+  }
+  return best;
+}
+$('stage').addEventListener('pointerdown', e => {
+  if (drag) dropCard(null);
+  const el = e.target.closest('#hand .card');
+  if (el && C && !busy && app.state === 'run' && C.phase === 'player' && !C.over) drag = { i: Number(el.dataset.hand), x: e.clientX, y: e.clientY, id: e.pointerId };
+});
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.ghost) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 10) return;
+    if (busy || app.state !== 'run' || !canPlay(C, drag.i)) { drag = null; return; } // the tap that follows says why
+    const r = document.querySelector(`#hand [data-hand="${drag.i}"]`).getBoundingClientRect();
+    sel = drag.i;
+    ui.info = null;
+    sfx.lift();
+    render(); // shows the card's text and lights up the jumbies it can hit
+    document.querySelector(`#hand [data-hand="${drag.i}"]`).style.visibility = 'hidden';
+    const box = document.createElement('div');
+    box.innerHTML = cardHtml(C.hand[drag.i], { C });
+    const g = box.firstElementChild;
+    g.classList.add('drag');
+    Object.assign(g.style, { width: `${r.width}px`, height: `${r.height}px` });
+    $('fx').append(g);
+    Object.assign(drag, { ghost: g, home: r, ox: drag.x - r.left, oy: drag.y - r.top });
+  }
+  Object.assign(drag.ghost.style, { left: `${e.clientX - drag.ox}px`, top: `${e.clientY - drag.oy}px` });
+  const t = dropAt(e.clientX, e.clientY, drag.i);
+  if (t === drag.t) return;
+  drag.t = t;
+  unlight();
+  if (t != null) (t === 'field' ? $('field') : unitEl(t)).classList.add('drop');
+  drag.ghost.classList.toggle('hot', t != null);
+});
+addEventListener('pointerup', e => { if (drag?.id === e.pointerId) dropCard(drag.ghost ? dropAt(e.clientX, e.clientY, drag.i) : null); });
+addEventListener('pointercancel', e => { if (drag?.id === e.pointerId) dropCard(null); });
+// Plays the dragged card on target t, or springs it back into the hand.
+function dropCard(t) {
+  const d = drag;
+  drag = null;
+  if (!d?.ghost) return; // a plain tap: the click handler takes it
+  eatClick = true;
+  unlight();
+  const s = d.ghost.style, r = { left: parseFloat(s.left), top: parseFloat(s.top), width: d.home.width, height: d.home.height };
+  if (t != null && C && !busy && app.state === 'run' && canPlay(C, d.i)) { d.ghost.remove(); return play(d.i, t === 'field' ? null : t, r); }
+  sfx.back();
+  d.ghost.classList.remove('hot');
+  d.ghost.animate([{ left: s.left, top: s.top }, { left: `${d.home.left}px`, top: `${d.home.top}px` }], { duration: T(180), easing: 'ease-out', fill: 'forwards' }).onfinish = () => {
+    d.ghost.remove();
+    if (!C || busy) return;
+    sel = null;
+    render();
+  };
+}
 function tapUnit(key) {
   if (busy) return;
   const u = key === 'p' ? C.p : C.enemies[Number(key)];
@@ -807,7 +939,7 @@ addEventListener('keydown', e => {
     render();
   }
 });
-addEventListener('pointerdown', () => { ui.kb = false; });
+addEventListener('pointerdown', () => { ui.kb = false; eatClick = false; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 // Only a change in width redraws (phones resize the height whenever the address bar slides, which would jump the map).
 let lastW = innerWidth;

@@ -27,7 +27,8 @@ async function open(browser, options) {
   const tap = sel => (options.hasTouch ? page.locator(sel).first().tap({ timeout: 8000 }) : page.locator(sel).first().click({ timeout: 8000 }));
   const shot = file => page.screenshot({ path: path.join(out, file) }).catch(e => check(`screenshot ${file}`, false, e.message.split('\n')[0]));
   const view = () => page.evaluate(() => (jr.state === 'run' ? document.getElementById('stage').className.slice(2) : jr.state));
-  const idle = () => page.waitForFunction(() => !jr.busy, null, { timeout: 15000 });
+  // Idle: the jumbies are done and the new hand has finished flying in.
+  const idle = () => page.waitForFunction(() => !jr.busy && !document.getAnimations().some(a => a.playState === 'running' && a.effect?.target?.closest?.('#hand')), null, { timeout: 15000 });
   return { ctx, page, errors, tap, shot, view, idle };
 }
 const visible = (page, id) => page.evaluate(i => !document.getElementById(i).hidden && !document.getElementById('ui').hidden, id);
@@ -91,7 +92,10 @@ async function phone(browser) {
   await tap('.node.can');
   check('phone: a starting room is a fight', (await view()) === 'fight');
   const info = await page.textContent('#info');
-  check('phone: the first fight teaches: tap a card, then tap again or tap a jumbie', /Tap a card/.test(info), info);
+  check('phone: the first fight teaches: drag a card onto a jumbie', /Drag a card/.test(info), info);
+  check('phone: you are marked YOU, and each jumbie shows its name', await page.evaluate(() => document.querySelector('#u-p .intent').textContent === 'YOU'
+    && jr.C.enemies.every(e => document.querySelector(`#u-${e.i} .who`).textContent === e.name)));
+  await shot('phone-02b-fight.png');
   const lay = await page.evaluate(() => {
     const inside = r => r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1;
     const cards = [...document.querySelectorAll('#hand .card')].map(c => c.getBoundingClientRect());
@@ -118,6 +122,33 @@ async function phone(browser) {
   await idle();
   const t2 = await page.evaluate(() => ({ turn: jr.C?.turn, acted: jr.C?.log.some(l => l.t === 'act'), hand: jr.C?.hand.length }));
   check('phone: End turn: the jumbies act, then your next turn deals a fresh hand', t2.turn === 2 && t2.acted && t2.hand >= 5, JSON.stringify(t2));
+
+  // Drag with a real finger (CDP touch events): a card dragged back into the hand springs back; one dropped on a jumbie plays.
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p.x, y: p.y }] : [] });
+  const drag = async (from, to, file) => {
+    await touch('touchStart', from);
+    for (let k = 1; k <= 8; k++) await touch('touchMove', { x: from.x + ((to.x - from.x) * k) / 8, y: from.y + ((to.y - from.y) * k) / 8 });
+    if (file) await shot(file);
+    await touch('touchEnd');
+    await page.waitForTimeout(80);
+    await idle();
+  };
+  const spot = () => page.evaluate(() => {
+    const mid = el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    const C = jr.C, i = C.hand.findIndex((c, k) => canPlay(C, k)), t = needsTarget(C.hand[i]) ? alive(C).at(-1).i : null;
+    return { i, card: mid(document.querySelector(`#hand [data-hand="${i}"]`)), to: mid(document.querySelector(t != null ? `#u-${t} .art` : '#field')), beats: C.p.beats, hand: C.hand.length };
+  });
+  const d0 = await spot();
+  await drag(d0.card, { x: d0.card.x + 30, y: d0.card.y - 60 }); // lift it a little, let go over the hand
+  const back = await page.evaluate(() => ({ beats: jr.C.p.beats, hand: jr.C.hand.length, ghosts: document.querySelectorAll('#fx .drag').length, hidden: [...document.querySelectorAll('#hand .card')].some(c => c.style.visibility === 'hidden') }));
+  check('phone: a card dropped back on the hand springs back unplayed', back.beats === d0.beats && back.hand === d0.hand && !back.ghosts && !back.hidden, JSON.stringify(back));
+  const d1 = await spot();
+  await drag(d1.card, d1.to, 'phone-05-drag.png');
+  const dropped = await page.evaluate(() => ({ beats: jr.C?.p.beats, hand: jr.C?.hand.length, ghosts: document.querySelectorAll('#fx .drag').length }));
+  const sounds = await page.waitForFunction(() => ['hit', 'hitBig', 'hurt', 'block', 'lift', 'back', 'crickets'].every(k => SAMPLE[k]), null, { timeout: 5000 }).then(() => true, () => false);
+  check('phone: the Kenney hit sounds and the night crickets load and decode', sounds);
+  check('phone: dragging a card onto a jumbie plays it', dropped.beats < d1.beats && dropped.hand === d1.hand - 1 && !dropped.ghosts, `${JSON.stringify(d1)} -> ${JSON.stringify(dropped)}`);
 
   await tap('#pauseBtn');
   check('phone: the pause button opens the pause menu', await visible(page, 'pause'));
