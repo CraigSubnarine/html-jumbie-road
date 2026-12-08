@@ -45,7 +45,8 @@
   #hpStat { color: #ff8a9a; } #goldStat { color: var(--gold); }
   #goldStat { margin-right: auto; }
   #row2 { display: flex; align-items: center; gap: 8px; padding: 0 8px 4px; min-height: 40px; }
-  #where { flex: none; text-align: right; font-size: .8rem; color: var(--muted); line-height: 1.2; white-space: nowrap; }
+  /* A dark backing so the text stays readable over the moon. */
+  #where { flex: none; text-align: right; font-size: .8rem; color: var(--muted); line-height: 1.2; white-space: nowrap; padding: 3px 9px; border-radius: 10px; background: rgb(22 18 60 / .75); }
   #where b { color: var(--text); }
   #hud button { min-height: 42px; min-width: 44px; padding: 0 8px; display: flex; align-items: center; gap: 3px; }
   #hud button svg { width: 20px; height: 20px; }
@@ -128,7 +129,8 @@
   .unit.act .art { animation: lunge .34s ease-out; } .unit.hero.act .art { animation: lungeR .3s ease-out; }
   @keyframes lunge { 40% { transform: translateX(-20px) scale(1.06); } }
   @keyframes lungeR { 40% { transform: translateX(14px); } }
-  #info { height: 4.1em; overflow-y: auto; touch-action: pan-y; padding: 2px 10px; font-size: .86rem; line-height: 1.25; text-align: center; color: var(--muted); }
+  /* Fixed height (so the fighters don't jump when you pick a card), taller when the screen has room: 8.7em fits the wordiest card with its keywords. */
+  #info { height: clamp(4.1em, 100dvh - 540px, 8.7em); display: grid; align-content: safe center; overflow-y: auto; touch-action: pan-y; padding: 2px 10px; font-size: .86rem; line-height: 1.25; text-align: center; color: var(--muted); }
   #info.hit { animation: shake .3s; }
   @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
   #info b { color: var(--text); } #info .why { color: var(--gold); } #info .kw { display: block; font-size: .78rem; } #info .hint { color: var(--gold); }
@@ -243,7 +245,7 @@
     #charms { flex-wrap: nowrap; overflow-x: auto; touch-action: pan-x; }
     #stage.v-fight { display: grid; grid-template-columns: minmax(150px, 30%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
     .v-fight #field { grid-column: 1 / -1; }
-    .v-fight #info { height: auto; align-self: stretch; text-align: left; padding: 4px 10px; }
+    .v-fight #info { height: auto; align-self: stretch; text-align: left; padding: 4px 10px; margin: 0 0 6px 6px; border-radius: 12px; background: rgb(22 18 60 / .6); }
     .v-fight #bottom { flex-direction: row-reverse; align-items: flex-end; min-width: 0; }
     #ctl { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 176px; padding: 0 6px 6px 0; flex: none; }
     #ctl #beats { justify-self: center; width: 44px; height: 44px; } #ctl #rhythm { align-self: center; justify-content: center; }

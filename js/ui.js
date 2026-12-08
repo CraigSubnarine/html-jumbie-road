@@ -282,7 +282,7 @@ const VIEWS = {
     const c = sel != null ? C.hand[sel] : null, aiming = c && needsTarget(c) && canPlay(C, sel);
     const many = alive(C).length > 1;
     return `<div id="field">${unitHtml(C.p)}<div class="foes">${C.enemies.map(e => unitHtml(e, aiming, ui.kb && aiming && many && e.i === aim)).join('')}</div></div>
-      <div id="info">${infoHtml()}</div>
+      <div id="info"><div>${infoHtml()}</div></div>
       <div id="bottom"><div id="ctl">
         <div id="beats" class="${C.p.beats ? '' : 'empty'}" aria-label="${C.p.beats} Beats left">${C.p.beats}</div>
         <div id="rhythm" class="${C.played >= 2 ? 'live' : ''}" aria-label="Cards played this turn: ${C.played}">${[1, 2, 3].map(k => `<i class="${C.played >= k ? 'on' : ''}"></i>`).join('')}</div>
@@ -470,8 +470,21 @@ function burst(el, img, color, size = 100, k = 0) {
   d.style.setProperty('--c', color);
 }
 function restart(el, cls) { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
-function banner(text) { const f = $('field')?.getBoundingClientRect(); if (f) fxEl('banner', text, f.left + f.width / 2, f.top + f.height * 0.42); }
-function speech(el, text) { if (!el || !text) return; const c = center(el); fxEl('speech', text, Math.min(Math.max(c.x, 125), innerWidth - 125), c.r.top - 4); }
+// Banners fly above the fighters' heads, so they never hide an intent bubble or the YOU tag.
+function banner(text) {
+  const f = $('field')?.getBoundingClientRect();
+  if (!f) return;
+  const top = Math.min(...[...$('field').querySelectorAll('.unit:not(.dead)')].map(u => u.getBoundingClientRect().top));
+  fxEl('banner', text, f.left + f.width / 2, Math.max(f.top + 24, Math.min(f.top + f.height * 0.42, top - 34)));
+}
+// Speech sits above the whole jumbie, intent bubble included; with no room above (phones held sideways), just under
+// the intent bubble instead. `delay` lets a banner finish first.
+function speech(el, text, delay = 0) {
+  if (!el || !text) return;
+  const c = center(el), top = el.getBoundingClientRect().top;
+  const d = fxEl('speech', text, Math.min(Math.max(c.x, 125), innerWidth - 125), top - 6, delay);
+  if (top - 6 - d.offsetHeight < 4) d.style.top = `${(el.querySelector('.intent')?.getBoundingClientRect().bottom ?? top) + 6 + d.offsetHeight}px`;
+}
 function nudge() { $('stage').animate([{ transform: 'none' }, { transform: 'translate(-6px, 3px)' }, { transform: 'translate(5px, -2px)' }, { transform: 'none' }], { duration: 220 }); }
 function ghostOut(el) {
   if (!el) return;
@@ -516,8 +529,8 @@ function flushLog() {
     }
     else if (L.t === 'die') { later(() => { ghostOut(el); burst(el, 'smoke4', '#b8a8d8', 180); sfx.die(); }); }
     else if (L.t === 'act') restart(el, 'act');
-    else if (L.t === 'phase') { banner('She sheds her skin!'); speech(el, L.text); boom(500, 0.2); buzz(80); nudge(); }
-    else if (L.t === 'taunt') speech(el, L.text);
+    else if (L.t === 'phase') { banner('She sheds her skin!'); speech(el, L.text, 900); boom(500, 0.2); buzz(80); nudge(); }
+    else if (L.t === 'taunt') speech(el, L.text, C.kind === 'fight' ? 0 : 900); // elites and the boss get a 1s banner first
     else if (L.t === 'shuffle') pop($('drawPile'), 'Shuffled', 'st');
   }
 }
