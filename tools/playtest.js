@@ -348,7 +348,10 @@ async function landscape(browser) {
 async function accountChecks(browser) {
   const T = await open(browser, PHONE), { page, tap, shot, errors } = T;
   const shown = sel => page.evaluate(q => [...document.querySelectorAll(q)].filter(e => !e.hidden && e.offsetParent).length, sel);
-  check('account: a guest sees Sign in with Google on the main menu', (await shown('#main button.signin')) === 1 && (await shown('#main .acct')) === 0);
+  await tap('#main [data-action=settings]');
+  check('account: a guest sees Sign in with Google in Settings (the gear on the main menu)', (await shown('#settings button.signin')) === 1 && (await shown('#settings .acct')) === 0);
+  await shot('account-00-settings.png');
+  await tap('#settings [data-action=back]');
   await tap('#main [data-action=board]');
   await page.waitForFunction(() => document.getElementById('boardYou').textContent !== 'Loading...', null, { timeout: 15000 });
   const guest = await page.evaluate(() => ({ you: document.getElementById('boardYou').textContent, join: !document.querySelector('#board .signin').hidden }));
@@ -370,7 +373,7 @@ async function accountChecks(browser) {
     });
     updateAccount();
   });
-  check('account: signed in, the menu says who you are and hides Sign in', await page.evaluate(() => document.querySelector('#main .acctName').textContent === 'Moko Fan' && [...document.querySelectorAll('#main .signin')].every(e => e.hidden)));
+  check('account: signed in, Settings says who you are and hides Sign in', await page.evaluate(() => document.querySelector('#settings .acctName').textContent === 'Moko Fan' && [...document.querySelectorAll('#settings .signin')].every(e => e.hidden)));
   await tap('#main [data-action=board]');
   await page.waitForFunction(() => document.querySelectorAll('#boardList li').length === 2, null, { timeout: 5000 });
   const board = await page.evaluate(() => ({ me: document.querySelector('#boardList li.me .n')?.textContent, injected: !!document.querySelector('#boardList img') }));

@@ -407,4 +407,5 @@ const ICON = {
   gold: g('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/>'),
   deck: g('<rect x="4" y="6" width="12" height="15" rx="2"/><path d="M8 3 L19 3 Q20 3 20 4 L20 17"/>'),
   pause: g('<path d="M8 5 L8 19 M16 5 L16 19"/>'),
+  gear: g('<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.5"/><path stroke-width="3.4" d="M12 2.6v2M12 19.4v2M2.6 12h2M19.4 12h2M5.4 5.4l1.4 1.4M17.2 17.2l1.4 1.4M5.4 18.6l1.4-1.4M17.2 6.8l1.4-1.4"/>'),
 };

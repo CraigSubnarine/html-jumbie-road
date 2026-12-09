@@ -148,7 +148,7 @@ function updateMain() {
   $('seedGo').textContent = 'Play this seed';
   $('mainBest').textContent = best ? `Best score: ${best.toLocaleString()}` : '';
   $('bookBtn').textContent = `Folklore Book (${book.size}/${Object.keys(FOLKLORE).length})`;
-  $('dailyBtn').textContent = saved?.daily && saved.seed === dailySeed() ? "Daily road (continue above)" : "Daily road: today's map for everyone";
+  $('dailyBtn').textContent = 'Daily road'; // tapping it continues today's saved daily run
 }
 function toMenu() {
   C = null; // a fight you leave starts again from its first turn
@@ -1149,7 +1149,7 @@ for (const id of ['sound', 'vibrate', 'fast']) {
   $(id).addEventListener('change', e => { settings[id] = e.target.checked; saveSettings(); });
 }
 
-$('logo').innerHTML = ART.hero;
+document.querySelector('#main .gear').innerHTML = ICON.gear;
 updateMain();
 showScreen('main');
 // For the playtest (tools/playtest.js): read-only peeks at the state.
