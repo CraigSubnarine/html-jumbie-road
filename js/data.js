@@ -8,7 +8,7 @@ const HEROES = {
     deck: ['kick', 'kick', 'kick', 'kick', 'kick', 'sway', 'sway', 'sway', 'sway', 'pinch'],
     blurb: 'Rhythm, Salt and Guard. Tall enough to see the jumbies coming.',
     ending: "The Moko Jumbie strides home over the J'ouvert crowd with mud on his stilts. He leans them on Tantie's porch and sleeps till next Carnival." },
-  robber: { name: 'Midnight Robber', role: 'The Talker', art: 'robber', hp: 66, beats: 3, draw: 5, charm: 'hat', rob: 5,
+  robber: { name: 'Midnight Robber', role: 'The Talker', art: 'robber', hp: 68, beats: 3, draw: 5, charm: 'hat', rob: 5,
     deck: ['capGun', 'capGun', 'capGun', 'capGun', 'cape', 'cape', 'cape', 'cape', 'bigTalk', 'bigTalk'],
     unlock: ['soucouyantBeaten', 'horseBeaten'], locked: 'Finish Chapter 1 (beat its boss) to unlock him.',
     blurb: 'Boast, then pay out: at 5, your next attack deals double and Shakes every jumbie. Each killing blow robs 5 gold.',
@@ -18,6 +18,11 @@ const HEROES = {
     unlock: ['massaBeaten', 'luscaBeaten'], locked: 'Finish Chapter 2 (beat its boss) to unlock him.',
     blurb: "Crack the whip: each Whip card hits once more for every whip before it. His best cards cost HP. Tarred jumbies can't guard.",
     ending: 'The Jab Jab cracks his whip once at sunrise, and the whole road hears it. This year, the devils paid him.' },
+  stick: { name: 'Stickfighter', role: 'The Counter', art: 'stick', hp: 66, beats: 3, draw: 5, charm: 'bois', chant: true,
+    deck: ['boisStrike', 'boisStrike', 'boisStrike', 'boisStrike', 'parry', 'parry', 'parry', 'parry', 'duckStrike', 'duckStrike'],
+    unlock: ['bookmanBeaten', 'dutchmanBeaten'], locked: 'Finish Chapter 3 (beat its boss) to unlock her.',
+    blurb: 'Ready: every jumbie that attacks her gets hit back. Her Chant grows each turn and makes every counter hit harder.',
+    ending: "The Stickfighter walks at the front of the J'ouvert band with the drums she won back. Every drum on the road answers hers." },
 };
 
 // Card ops (run in order by rules.js `runOps`):
@@ -27,10 +32,12 @@ const HEROES = {
 //   might, boast                 for you
 //   dmgGuard                     deal damage equal to your Guard
 //   dmgBoast: n                  deal n for each Boast you have
+//   dmgChant: n                  deal n for each Chant you have
+//   ready, chant                 Ready (strike back at each jumbie that attacks you) and Chant, for you
 //   power: [key, n]              a lasting effect for this fight (POWERS below)
 //   count                        the target skips its next move to count rice (Ole Higue's fight)
 //   tar                          Tarred on the target (or `all`): it can't gain Guard
-// `rhythm` ops run too when this is the 3rd (or later) card you play this turn. `up` overrides fields when upgraded.
+// `rhythm` ops run too when this is the 3rd (or later) card you play this turn; `read` ops if the jumbie you aim at is about to attack. `up` overrides fields when upgraded.
 // `hero`: only that hero is offered it (no `hero`: everyone). `whip`: hits once more per whip already played this turn.
 // `hpCost`: costs that much HP on top of its Beats (the Jab Jab's Pay the Devil cards cost 0 Beats).
 const CARDS = {
@@ -52,6 +59,7 @@ const CARDS = {
   shakeDown: { name: 'Shake Down', hero: 'moko', rarity: 'common', type: 'attack', cost: 1, icon: 'kick', ops: [{ dmg: 4, hits: 2 }], up: { ops: [{ dmg: 6, hits: 2 }] } },
   // Uncommon
   panRoll:   { name: 'Pan Roll', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'drum', ops: [{ dmg: 3, hits: 3 }], up: { ops: [{ dmg: 4, hits: 3 }] } },
+  kalindaStick: { name: 'Kalinda Stick', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'stick', ops: [{ dmg: 6 }, { ready: 3 }], up: { ops: [{ dmg: 8 }, { ready: 5 }] } },
   jabWhip:   { name: 'Jab Whip', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'whip', whip: true, ops: [{ dmg: 7 }, { salted: 1 }, { shaken: 1 }], up: { ops: [{ dmg: 9 }, { salted: 2 }, { shaken: 1 }] } },
   sweep:     { name: 'Stilt Sweep', hero: 'moko', rarity: 'uncommon', type: 'attack', cost: 2, icon: 'sweep', ops: [{ dmg: 10, all: true }], up: { ops: [{ dmg: 14, all: true }] } },
   spirit:    { name: 'Carnival Spirit', rarity: 'uncommon', type: 'power', cost: 2, icon: 'spirit', ops: [{ power: ['spirit', 1] }], up: { cost: 1 } },
@@ -109,6 +117,27 @@ const CARDS = {
   longWhip:   { name: 'The Long Whip', hero: 'jab', rarity: 'rare', type: 'power', cost: 2, icon: 'lash', ops: [{ power: ['lash', 1] }], up: { cost: 1 } },
   molassie:   { name: 'Jab Molassie', hero: 'jab', rarity: 'rare', type: 'power', cost: 1, icon: 'molasses', ops: [{ power: ['molassie', 1] }], up: { cost: 0 } },
   ledger:     { name: "The Devil's Ledger", hero: 'robber', rarity: 'rare', type: 'skill', cost: 1, icon: 'quill', fade: true, ops: [{ boast: 5 }], up: { cost: 0 } },
+  // The Stickfighter. Ready hits back at each jumbie that attacks her (Ready + Chant); Chant grows every turn; Read
+  // bonuses fire if the jumbie you aim at is about to attack.
+  boisStrike: { name: 'Bois Strike', hero: 'stick', rarity: 'starter', type: 'attack', cost: 1, icon: 'stick', ops: [{ dmg: 6 }], up: { ops: [{ dmg: 9 }] } },
+  parry:      { name: 'Parry', hero: 'stick', rarity: 'starter', type: 'skill', cost: 1, icon: 'parry', ops: [{ guard: 4 }, { ready: 2 }], up: { ops: [{ guard: 6 }, { ready: 3 }] } },
+  duckStrike: { name: 'Duck and Hit', hero: 'stick', rarity: 'starter', type: 'attack', cost: 1, icon: 'dodge', ops: [{ dmg: 5 }], read: [{ dmg: 5 }], up: { ops: [{ dmg: 6 }], read: [{ dmg: 7 }] } },
+  comeNah:    { name: 'Come Nah!', hero: 'stick', rarity: 'common', type: 'skill', cost: 0, icon: 'dare', ops: [{ ready: 4 }], up: { ops: [{ ready: 6 }] } },
+  twoLicks:   { name: 'Two Licks', hero: 'stick', rarity: 'common', type: 'attack', cost: 1, icon: 'stick', ops: [{ dmg: 4, hits: 2 }], up: { ops: [{ dmg: 5, hits: 2 }] } },
+  stepIn:     { name: 'Step In', hero: 'stick', rarity: 'common', type: 'attack', cost: 1, icon: 'thrust', ops: [{ dmg: 7 }], read: [{ guard: 5 }], up: { ops: [{ dmg: 9 }], read: [{ guard: 7 }] } },
+  crossBois:  { name: 'Cross Bois', hero: 'stick', rarity: 'common', type: 'skill', cost: 1, icon: 'parry', ops: [{ guard: 7 }, { ready: 2 }], up: { ops: [{ guard: 10 }, { ready: 3 }] } },
+  lowBois:    { name: 'Low Bois', hero: 'stick', rarity: 'common', type: 'attack', cost: 0, icon: 'leg', ops: [{ dmg: 4 }], read: [{ shaken: 2 }], up: { ops: [{ dmg: 5 }], read: [{ shaken: 3 }] } },
+  callDrum:   { name: 'Call the Drum', hero: 'stick', rarity: 'common', type: 'skill', cost: 1, icon: 'drum', ops: [{ chant: 1 }, { draw: 1 }], up: { ops: [{ chant: 2 }, { draw: 1 }] } },
+  bussHead:   { name: 'Buss Head', hero: 'stick', rarity: 'common', type: 'attack', cost: 2, icon: 'wound', ops: [{ dmg: 12 }], read: [{ salted: 2 }], up: { ops: [{ dmg: 15 }], read: [{ salted: 3 }] } },
+  turnBack:   { name: 'Turn It Back', hero: 'stick', rarity: 'uncommon', type: 'skill', cost: 1, icon: 'riposte', ops: [{ ready: 7 }], up: { ops: [{ ready: 10 }] } },
+  chantCry:   { name: "Chantwell's Cry", hero: 'stick', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'sing', ops: [{ dmgChant: 3 }], up: { ops: [{ dmgChant: 4 }] } },
+  ringDance:  { name: 'Circle the Ring', hero: 'stick', rarity: 'uncommon', type: 'skill', cost: 2, icon: 'ring', ops: [{ guard: 9 }, { ready: 5 }], up: { ops: [{ guard: 12 }, { ready: 7 }] } },
+  flurry:     { name: 'Stick Flurry', hero: 'stick', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'whirl', ops: [{ dmg: 3, hits: 3 }], up: { ops: [{ dmg: 4, hits: 3 }] } },
+  waitForIt:  { name: 'Wait For It', hero: 'stick', rarity: 'uncommon', type: 'skill', cost: 1, icon: 'riposte', ops: [{ ready: 4 }, { draw: 2 }], up: { ops: [{ ready: 6 }, { draw: 2 }] } },
+  lavway:     { name: 'Lavway', hero: 'stick', rarity: 'uncommon', type: 'power', cost: 1, icon: 'sing', ops: [{ power: ['lavway', 1] }], up: { cost: 0 } },
+  bataille:   { name: 'Bataille!', hero: 'stick', rarity: 'rare', type: 'attack', cost: 2, icon: 'knockout', ops: [{ dmg: 10 }], read: [{ dmg: 14 }], up: { ops: [{ dmg: 13 }], read: [{ dmg: 18 }] } },
+  queen:      { name: 'Queen of the Gayelle', hero: 'stick', rarity: 'rare', type: 'power', cost: 2, icon: 'queen', ops: [{ power: ['queen', 1] }], up: { cost: 1 } },
+  moruga:     { name: 'Moruga Drums', hero: 'stick', rarity: 'rare', type: 'power', cost: 1, icon: 'drum', ops: [{ power: ['moruga', 1] }], up: { cost: 0 } },
   // Not offered as rewards: added by enemies and events.
   lured:     { name: 'Lured', rarity: 'status', type: 'curse', cost: null, icon: 'eye', unplayable: true, fadeAtEnd: true, text: 'Unplayable\nGone at the end of your turn' },
   riverCurse:{ name: "River's Grudge", rarity: 'curse', type: 'curse', cost: null, icon: 'wave', unplayable: true, text: 'Unplayable\nStays in your deck' },
@@ -129,6 +158,9 @@ const POWERS = {
   lash:      { icon: 'lash', name: 'The Long Whip', text: n => `Whips hit ${n} more time${n > 1 ? 's' : ''}` },
   bargain:   { icon: 'devil', name: "Devil's Bargain", text: n => `Each turn: Beats +${n}, pay ${2 * n} HP` },
   molassie:  { icon: 'molasses', name: 'Jab Molassie', text: n => `Each time you pay HP: Might +${n}` },
+  lavway:    { icon: 'sing', name: 'Lavway', text: n => `Each turn: Chant +${n} more` },
+  queen:     { icon: 'queen', name: 'Queen of the Gayelle', text: n => `Counters hit ${n + 1} times` },
+  moruga:    { icon: 'drum', name: 'Moruga Drums', text: n => `Each counter: Chant +${n}` },
 };
 
 // What each keyword means, shown when you lift a card that uses it.
@@ -144,6 +176,9 @@ const KEYWORDS = {
   Boast: 'Big talk. At 5, your next attack pays out: double damage, and every jumbie gets Shaken 1.',
   Whip: 'Hits 1 more time for every whip you already played this turn.',
   Tarred: "Can't gain Guard. Drops by 1 each turn.",
+  Ready: 'Each jumbie that attacks you gets hit back for Ready plus your Chant. Gone at the start of your turn.',
+  Chant: "The chantwell's song. Grows by 1 each turn, and adds to every counter.",
+  Read: 'Bonus if the jumbie you aim at is about to attack.',
 };
 
 // Charms (relics). Effects live in rules.js, keyed by these names. `hero`: only that hero finds it.
@@ -168,6 +203,10 @@ const CHARMS = {
   pitchTar: { name: 'Pitch Lake Tar', hero: 'jab', icon: 'tar', text: 'Whips: Tarred 1 to what they hit' },
   helmet:   { name: 'Horned Helmet', hero: 'jab', icon: 'helmet', text: 'Pay HP: Might +1 (once a turn)' },
   molassesTin: { name: 'Molasses Tin', hero: 'jab', icon: 'molasses', text: 'A Tarred jumbie dies: Heal 3' },
+  bois:     { name: 'Bois', hero: 'stick', icon: 'stick', text: 'Each turn: Ready 2' },
+  chantVerse: { name: "Chantwell's Verse", hero: 'stick', icon: 'sing', text: 'Fight start: Chant +1' },
+  kalindaDrum: { name: 'Kalinda Drum', hero: 'stick', icon: 'drum', text: 'Your counters deal 3 more' },
+  gayelleRing: { name: 'Gayelle Ring', hero: 'stick', icon: 'ring', text: 'Each counter: Guard 2' },
   feather:  { name: 'Chickcharney Feather', icon: 'feather', text: 'Rare cards turn up more often' },
 };
 
@@ -383,6 +422,13 @@ const EVENTS = {
       { label: 'Pay in blood', note: 'Lose 7 HP. He gives you his whip card', out: { hp: -7, addCard: 'jabWhip' } },
       { label: 'Go round by the river', note: 'The long way: nothing gained', out: {} },
     ] },
+  stick: { title: 'The Gayelle', art: 'stick', npc: 'stick', pages: ['stick'], acts: [1, 2, 3],
+    talk: ['stick', 'Bring the drum. I ready. Who stepping in the ring with me?'],
+    text: 'Drummers beat out a ring by the roadside. In the middle, a woman with her head tied turns a seasoned stick, waiting.',
+    options: [
+      { label: 'Step in the ring', note: 'Even odds: win her Kalinda Stick card, or lose 8 HP', out: { gamble: [0.5, { addCard: 'kalindaStick' }, { hp: -8 }] } },
+      { label: 'Play the drum for her', note: 'Heal 10 HP', out: { hp: 10 } },
+    ] },
   silkCotton: { title: 'The Silk Cotton Tree', art: 'tree', pages: ['tree', 'devil'],
     talk: ['tree', 'Come closer, little one. I could teach you something old... Just tell me your name first.'],
     text: 'Jumbies whisper from the roots of a giant silk cotton tree. One voice is deeper than the rest.',
@@ -447,6 +493,7 @@ const PEOPLE = {
   moko: { name: 'Moko Jumbie' },
   robber: { name: 'Midnight Robber' },
   jab: { name: 'Jab Jab' },
+  stick: { name: 'Stickfighter' },
   anansi: { name: 'Anansi' },
   soucouyant: { name: 'Soucouyant' },
   lagahoo: { name: 'Lagahoo' },
@@ -668,6 +715,13 @@ const STORY = {
     ['jab', 'That Book have the name of every soul in my village. It take a devil to whip a devil, spider.'],
     ['anansi', 'Then crack it, Jab. Every whip you crack in a turn hit harder. And when you short of Beats, pay the devil in blood.'],
   ] },
+  stickIntro: { lines: [
+    ['anansi', "Dimanche Gras again, and the Devil's Book still open. Who that standing in the road with a stick?"],
+    ['stick', 'I from Moruga, spider. I fight in the gayelle, and I never lose a ring yet.'],
+    ['stick', "The Bookman write the drums in his Book. No drum, no J'ouvert. So I come to take them back."],
+    ['anansi', 'Then hold your bois ready, sister. Let them come at you, and hit back harder. The chantwell singing for you, louder every turn.'],
+    ['stick', 'Bring the drum. I ready.'],
+  ] },
 };
 
 // The Jab Jab's side of each scene, where the Moko Jumbie would speak. Scenes play once per player, so these show
@@ -743,6 +797,78 @@ const JAB_LINES = {
   ],
 };
 for (const [k, lines] of Object.entries(JAB_LINES)) STORY[k].jab = lines;
+// The Stickfighter's side of each scene, the same way.
+const STICK_LINES = {
+  soucouyant: [
+    ['soucouyant', 'Ah smell sweet blood on the road tonight... and somebody ready to spill it.'],
+    ['stick', 'Come down out the sky, fireball. In the gayelle we fight on the ground.'],
+    ['soucouyant', 'Hah! Swing your little stick, then. Come let me taste you.'],
+  ],
+  lagahoo: [
+    ['lagahoo', 'Chain and coffin, stick-woman. I drag the one... and you go fill the other.'],
+    ['stick', 'Change your shape all you want, dog. Whatever come at me, get hit back.'],
+  ],
+  diablesse: [
+    ['diablesse', 'Such a fine fighting woman. Come walk with me a little way, off the road...'],
+    ['stick', 'I watch your feet, not your face, madame. One shoe, one cow hoof. Step in the ring if you bad.'],
+  ],
+  horse: [
+    ['boy', 'Hoo-hoo-HOOOO! Look, horse! A lady with a stick!'],
+    ['stick', 'Get down off that horse, boy. Three foot or four, I hitting the one that kick me.'],
+    ['boy', 'Hoo! Catch us first!'],
+  ],
+  midnight: [
+    ['anansi', "Hear that? The church bell striking twelve, and the Devil's Book still open."],
+    ['anansi', 'The village was the easy part. The road go up through the high woods now, and down to the river.'],
+    ['stick', 'High woods, low river. The drums somewhere ahead. I walking.'],
+    ['anansi', "Then mind the douens. Whatever you do, don't answer when they call your name."],
+  ],
+  massa: [
+    ['massa', 'Who paddling on MY river this late? Every boat that cross here belong to me.'],
+    ['stick', 'Swing first, hairy man. Every lick you throw, I sending one back.'],
+    ['massa', 'The Devil promise me every name that drown tonight. Hold on to your boat!'],
+  ],
+  lusca: [
+    ['lusca', 'Blub... the blue hole deep, and it hungry.'],
+    ['stick', 'Plenty hands to hit me with, eh? Then plenty hands to get hit.'],
+    ['lusca', 'Every hand hold a name for the Devil. Give me yours.'],
+  ],
+  saapin: [
+    ['saapin', 'Such a strong one. Come, look at the snake on my back, darling.'],
+    ['stick', "A snake strike fast. A boisman strike back faster."],
+  ],
+  fairMaid: [
+    ['fairMaid', 'Come closer, sweetness. Help me find my golden comb. The water warm tonight.'],
+    ['stick', 'I ent going in no river, madame. You want me, come out on the bank and fight.'],
+  ],
+  twoOclock: [
+    ['anansi', "Two o'clock. Hear that cock crowing? Too early. Even the fowls frighten tonight."],
+    ['anansi', 'The road end at the old Great House. The devil band playing inside, and the Book is there.'],
+    ['stick', 'A band playing with no drums. That is why it sound so bad. Lead on.'],
+    ['anansi', 'Mind the imps, they thief anything. And if a duppy fall down in the graveyard, salt it, or it get back up.'],
+  ],
+  bookman: [
+    ['bookman', 'Name? Name, please. Everybody who pass here go in the Book.'],
+    ['stick', 'You write the drums in there, Bookman. Every one from Moruga to town. I come for them.'],
+    ['bookman', 'The drums were banned before, fighter. Now I write you down beside them.'],
+  ],
+  dutchman: [
+    ['dutchman', 'Who walking on my estate? Everything here belong to me. The cane, the gold... and you.'],
+    ['stick', 'Your people ban the drums and run the stick bands out of town, old man. We still here.'],
+    ['dutchman', 'Then pay what you owe, fighter. Every coin go in my ledger.'],
+  ],
+  oleHigue: [
+    ['oleHigue', 'Who leave the door open? Ole Higue thirsty tonight...'],
+    ['stick', 'Rice in one hand, bois in the other. Come, old lady. Count, or fight.'],
+    ['oleHigue', 'Throw your rice, then. Every grain I count, I come back hotter!'],
+  ],
+  dragon: [
+    ['imp', 'Hold him! Hold the chain! He want to eat the stick-woman!'],
+    ['stick', 'Let him loose, small devils. The bigger they come at me, the harder they get hit.'],
+    ['imp', 'Hee hee! Kill us, and he get loose!'],
+  ],
+};
+for (const [k, lines] of Object.entries(STICK_LINES)) STORY[k].stick = lines;
 
 // The Folklore Book, narrated by Anansi: a page unlocks when you meet each one. `from` credits the islands, `lore` is
 // the story as it's told, `road` is how it plays here.
@@ -756,6 +882,9 @@ const FOLKLORE = {
   jab: { name: 'Jab Jab', art: 'jab', from: 'Grenada, Tobago and Trinidad Carnival',
     lore: "Jab comes from the French diable, devil. The Jab Jab is Carnival's devil mas: bodies shining black with oil or molasses (the Jab Molassie, the molasses devil), horned helmets, chains, and long whips that crack like gunshots. Many read it as a mas born of emancipation, mocking the old masters. An old custom says you pay the devil a coin to pass.",
     road: 'Crack the whip: each whip hits once more for every whip before it that turn. His strongest cards cost HP, and a Tarred jumbie cannot guard.' },
+  stick: { name: 'Stickfighter', art: 'stick', from: 'Trinidad and Tobago, with African roots',
+    lore: 'Kalinda is Trinidad\'s stickfighting. Two fighters, called boismen after the bois (the stick), meet in a ring called the gayelle, while drummers play and a chantwell sings the lavway to lift them. In the 1880s the colonial government banned the drums and drove the stick bands out of town. People kept the rhythm on tamboo bamboo instead, and that road led to the steelpan. Kalinda is still fought today, mostly in Moruga.',
+    road: 'Ready: every jumbie that attacks her gets hit back, for Ready plus her Chant. The Chant grows every turn. Read cards hit harder if the jumbie is about to attack.' },
   anansi: { name: 'Anansi', art: 'anansi', from: 'The Akan stories of Ghana, Jamaica, and across the Caribbean',
     lore: 'The spider trickster, called Anancy in Jamaica. In the old tale he won all the stories in the world from Nyame, the Sky God, so every story is an Anansi story. This book too.',
     road: 'His bargains always cost you something.' },

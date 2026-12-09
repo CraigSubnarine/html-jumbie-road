@@ -150,7 +150,7 @@ function prepareFight(run, kind) {
   }
   run.fight = { kind, enemies, n: run.fightsTonight++ };
 }
-const ST = () => ({ salted: 0, shaken: 0, burn: 0, might: 0, boast: 0, tar: 0 });
+const ST = () => ({ salted: 0, shaken: 0, burn: 0, might: 0, boast: 0, tar: 0, ready: 0, chant: 0 });
 const alive = C => C.enemies.filter(e => !e.dead);
 const bosses = C => alive(C).filter(e => !ENEMIES[e.key].minion); // the ones you have to beat
 const phaseDef = e => (e.phase === 2 ? ENEMIES[e.key].phase2 : ENEMIES[e.key]);
@@ -168,6 +168,9 @@ const paysOut = C => C.p.st.boast >= payAt(C);
 const hitsOf = (C, d, o) => ((o.hits ?? 1) + (d.whip ? C.cracks + (C.p.powers.lash ?? 0) : 0))
   * (d.type === 'attack' && !C.attacked && hasCharm(C.run, 'tarWhip') ? 2 : 1);
 const tarred = e => e.st.tar > 0; // a Tarred jumbie can't gain Guard
+// The Stickfighter: Ready strikes back at each jumbie that attacks you, for Ready + Chant (Chant grows every turn).
+const counterBase = C => C.p.st.ready + C.p.st.chant + (hasCharm(C.run, 'kalindaDrum') ? 3 : 0);
+const counterDmg = (C, e) => dmgCalc(C.p, e, counterBase(C));
 function makeEnemy(C, key, i, scale) {
   const d = ENEMIES[key], hp = Math.round(ri(C.r, d.hp[0], d.hp[1]) * scale);
   return { i, key, name: d.name, art: d.art, hp, maxHp: hp, guard: 0, st: ST(), scale, saltX2: !!d.saltX2, phase: 1, step: 0, hist: [], intent: null, dead: false };
@@ -198,6 +201,7 @@ function startFight(run) {
   run.nextFight = null;
   if (hasCharm(run, 'cutlass')) C.p.st.might += 1;
   if (hasCharm(run, 'hat')) addStatus(C, C.p, 'boast', 2);
+  if (hasCharm(run, 'chantVerse')) C.p.st.chant += 1;
   startTurn(C);
   return C;
 }
@@ -233,6 +237,7 @@ function intentOf(C, e) {
   return info;
 }
 
+const attacking = (C, e) => intentOf(C, e)?.dmg != null; // about to hit you (Read cards)
 function dmgCalc(src, dst, base) {
   let d = base + (src.st.might || 0);
   if (src.st.shaken > 0) d *= 0.75;
@@ -344,6 +349,8 @@ function startTurn(C) {
   if (P.powers.spirit) P.st.might += P.powers.spirit;
   if (P.powers.blessing) P.guard += P.powers.blessing;
   if (P.powers.drum) addStatus(C, P, 'boast', P.powers.drum);
+  P.st.ready = hasCharm(C.run, 'bois') ? 2 : 0; // Ready lasts one jumbie turn, like Guard
+  if (heroOf(C.run).chant && C.turn > 1) addStatus(C, P, 'chant', 1 + (P.powers.lavway ?? 0)); // the chantwell sings louder each turn
   C.cracks = 0;
   C.paid = false;
   if (P.powers.bargain) { P.beats += P.powers.bargain; payHp(C, Math.min(2 * P.powers.bargain, P.hp - 1)); } // never your last HP
@@ -358,8 +365,8 @@ function startTurn(C) {
 }
 
 // ---------- Cards ----------
-const allOps = d => [...d.ops, ...(d.rhythm ?? [])];
-const needsTarget = c => allOps(cardDef(c)).some(o => ((o.dmg != null || o.salted || o.shaken || o.burn || o.tar || o.count) && !o.all && !o.random) || o.dmgGuard || o.dmgBoast);
+const allOps = d => [...d.ops, ...(d.rhythm ?? []), ...(d.read ?? [])];
+const needsTarget = c => allOps(cardDef(c)).some(o => ((o.dmg != null || o.salted || o.shaken || o.burn || o.tar || o.count) && !o.all && !o.random) || o.dmgGuard || o.dmgBoast || o.dmgChant);
 function canPlay(C, i) {
   const c = C.hand[i];
   if (!c || C.over || C.phase !== 'player') return false;
@@ -378,11 +385,13 @@ function playCard(C, i, ti) {
   C.played++;
   C.log.push({ t: 'play', card: c, played: C.played, target: needsTarget(c) ? target.i : null });
   if (C.turn === 1 && C.played === 1 && d.type === 'skill') for (const e of alive(C)) if (ENEMIES[e.key].turncoat) turncoat(C, e);
+  const reads = d.read && attacking(C, target); // checked before it lands: a Read bonus is for hitting it as it comes at you
   const pay = d.type === 'attack' && paysOut(C), spent = C.p.st.boast; // a payout spends the Boast you had, not what this card adds
   if (pay) C.log.push({ t: 'payout' });
   C.x2 = pay;
   playerOps(C, d.ops, target, d);
   if (d.rhythm && C.played >= 3 && !C.over) { C.log.push({ t: 'rhythm' }); playerOps(C, d.rhythm, target, d); }
+  if (reads && !C.over) { C.log.push({ t: 'read', e: target.i }); playerOps(C, d.read, target, d); }
   C.x2 = false;
   if (d.whip) { C.cracks++; C.log.push({ t: 'crack', n: C.cracks }); }
   if (d.type === 'attack') C.attacked = true;
@@ -405,6 +414,15 @@ function turncoat(C, e) {
   for (const t of alive(C)) if (t !== e) hurt(C, t, Math.round(ENEMIES[e.key].turncoat * e.scale));
   if (!e.dead) { e.hp = 0; afterHp(C, e); }
 }
+// Ready: the jumbie that just attacked you takes Ready + Chant (Salted and Might count, like any hit).
+function strikeBack(C, e) {
+  const P = C.p, phase = e.phase;
+  C.log.push({ t: 'counter', e: e.i });
+  for (let h = 0; h <= (P.powers.queen ?? 0) && !e.dead && !C.over; h++) hurt(C, e, counterDmg(C, e));
+  if (e.phase !== phase) e.keep = true; // it changed shape after its move: don't skip the new one
+  if (hasCharm(C.run, 'gayelleRing')) P.guard += 2;
+  if (P.powers.moruga && !C.over) addStatus(C, P, 'chant', P.powers.moruga);
+}
 // Pay the Devil: the Jab Jab's strongest cards cost HP (never blocked by Guard).
 function payHp(C, n) {
   if (n <= 0) return;
@@ -418,8 +436,8 @@ function playerOps(C, ops, target, d = null) {
   const P = C.p;
   for (const o of ops) {
     if (C.over) return;
-    if (o.dmg != null || o.dmgGuard || o.dmgBoast) {
-      const base = o.dmgGuard ? P.guard : o.dmgBoast ? o.dmgBoast * P.st.boast : o.dmg, rob = heroOf(C.run).rob;
+    if (o.dmg != null || o.dmgGuard || o.dmgBoast || o.dmgChant) {
+      const base = o.dmgGuard ? P.guard : o.dmgBoast ? o.dmgBoast * P.st.boast : o.dmgChant ? o.dmgChant * P.st.chant : o.dmg, rob = heroOf(C.run).rob;
       for (let h = 0; h < (d ? hitsOf(C, d, o) : o.hits ?? 1) && !C.over; h++) {
         const ts = o.all ? alive(C) : o.random ? [pick(C.r, alive(C))] : [target.dead ? null : target];
         for (const t of ts) {
@@ -437,6 +455,8 @@ function playerOps(C, ops, target, d = null) {
     if (o.beats) P.beats += o.beats;
     if (o.might) P.st.might += o.might;
     if (o.boast) addStatus(C, P, 'boast', o.boast);
+    if (o.ready) addStatus(C, P, 'ready', o.ready);
+    if (o.chant) addStatus(C, P, 'chant', o.chant);
     for (const k of ['salted', 'shaken', 'burn', 'tar']) if (o[k]) for (const t of o.all ? alive(C) : [target]) if (!t.dead) addStatus(C, t, k, o[k]);
     if (o.power) P.powers[o.power[0]] = (P.powers[o.power[0]] ?? 0) + o.power[1];
     if (o.count && !target.dead) { target.counting = true; C.log.push({ t: 'count', e: target.i }); addStatus(C, target, 'might', 2); }
@@ -494,11 +514,12 @@ function enemyAct(C, e) {
   C.log.push({ t: 'act', e: e.i, name: mv.name });
   enemyOps(C, e, mv.ops);
   e.counting = false;
+  if (mv.ops.some(o => o.dmg != null) && C.p.st.ready > 0 && !e.dead && !C.over) strikeBack(C, e); // Ready: it attacked you, so it gets hit back
 }
 function endEnemyTurn(C) {
   if (C.over) return;
   tickDown(C.p, ['salted']);
-  for (const e of alive(C)) { tickDown(e); chooseIntent(C, e); }
+  for (const e of alive(C)) { tickDown(e); if (e.keep) delete e.keep; else chooseIntent(C, e); } // `keep`: a counter just changed its phase, so its new move stands
   startTurn(C);
 }
 function enemyTurn(C) { // the whole enemy turn at once (bots and tests)
@@ -651,7 +672,10 @@ function opText(o, C, x = 1) {
   const n = v => (C ? dmgCalc(C.p, null, v) * x : v), to = o.all ? ' to ALL' : o.random ? ' to a random jumbie' : '';
   if (o.dmgGuard) return 'Deal damage equal to your Guard';
   if (o.dmgBoast) return C ? `Deal ${n(o.dmgBoast * C.p.st.boast)} (${o.dmgBoast} per Boast)` : `Deal ${o.dmgBoast} per Boast`;
+  if (o.dmgChant) return C ? `Deal ${n(o.dmgChant * C.p.st.chant)} (${o.dmgChant} per Chant)` : `Deal ${o.dmgChant} per Chant`;
   if (o.boast) return `Boast +${o.boast}`;
+  if (o.ready) return `Ready ${o.ready}`;
+  if (o.chant) return `Chant +${o.chant}`;
   if (o.dmg != null) return `Deal ${n(o.dmg)}${o.hits > 1 ? ` ×${o.hits}` : ''}${to}`;
   if (o.guard) return `Guard ${o.guard}`;
   if (o.heal) return `Heal ${o.heal}`;
@@ -669,6 +693,7 @@ function cardText(c, C) {
   const x = C && d.type === 'attack' && paysOut(C) ? 2 : 1, live = o => (C && o.dmg != null ? { ...o, hits: hitsOf(C, d, o) } : o);
   const lines = d.ops.map(o => opText(live(o), C, x));
   if (d.rhythm) lines.push(`Rhythm: ${d.rhythm.map(o => opText(live(o), C, x)).join(', ')}`);
+  if (d.read) lines.push(`Read: ${d.read.map(o => opText(live(o), C, x)).join(', ')}`);
   if (d.whip) lines.push('Whip');
   if (d.fade) lines.push('Fade');
   return lines.join('\n');

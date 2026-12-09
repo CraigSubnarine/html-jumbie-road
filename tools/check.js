@@ -314,6 +314,56 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check("Devil's Bargain never takes your last HP", M.p.hp === 1 && !M.over);
 }
 
+// --- The Stickfighter ---
+{
+  const S = HEROES.stick, run = newRun('stick', { hero: 'stick' });
+  check('the Stickfighter starts with her own deck, her Bois and 66 HP', run.deck.length === 10 && run.charms[0] === 'bois' && run.hp === 66 && run.deck.every(c => CARDS[c.id]));
+  const offered = ['common', 'uncommon', 'rare'].flatMap(r => run.bags[r].all);
+  check("the Stickfighter is offered her cards and shared ones, never the others'", offered.every(id => mine(CARDS[id], 'stick')) && offered.includes('turnBack') && offered.includes('kalindaStick') && !offered.includes('bullwhip'));
+  check("she doesn't meet herself in the gayelle, the others do", !run.bags.events.all.includes('stick') && newRun('m').bags.events.all.includes('stick'));
+  check('she unlocks when a Chapter 3 boss is beaten', [S.unlock].flat().every(k => k.endsWith('Beaten') && ACTS[2].bosses.includes(k.replace('Beaten', ''))));
+
+  const R = fightWith(['lagahoo'], S.deck, 'stick'), lg = R.enemies[0];
+  lg.hp = lg.maxHp = 500; R.p.hp = R.p.maxHp = 999; lg.intent = 'lash';
+  hand(R, ['parry']); playCard(R, 0);
+  check('Parry: Guard 4 and Ready 2', R.p.guard === 4 && R.p.st.ready === 2 && counterDmg(R, lg) === 2);
+  enemyTurn(R);
+  check('Ready: the jumbie that attacks her gets hit back (2), and Ready is gone next turn', lg.hp === 498 && R.p.st.ready === 0, `${lg.hp}`);
+  check('the Chant grows by 1 each turn', R.p.st.chant === 1);
+  lg.intent = 'lash'; hand(R, ['comeNah']); playCard(R, 0); enemyTurn(R);
+  check('a counter deals Ready plus Chant (4 + 1)', lg.hp === 493, `${lg.hp}`);
+  lg.intent = 'shift'; hand(R, ['comeNah']); playCard(R, 0); enemyTurn(R);
+  check("a jumbie that doesn't attack doesn't get hit back", lg.hp === 493 && R.p.st.chant === 3, `${lg.hp}`);
+
+  const D = fightWith(['bird'], S.deck, 'stick'), b = D.enemies[0];
+  b.hp = b.maxHp = 500; hand(D, ['duckStrike', 'duckStrike', 'chantCry']); D.p.beats = 3;
+  check('a Read card shows its bonus', cardText(D.hand[0], D) === 'Deal 5\nRead: Deal 5');
+  b.intent = 'omen'; playCard(D, 0, 0); const calm = 500 - b.hp;
+  b.intent = 'peck'; playCard(D, 0, 0); const read = 500 - b.hp - calm;
+  check('Read: Duck and Hit deals 5, or 10 when the jumbie is about to attack', calm === 5 && read === 10, `${calm} ${read}`);
+  D.p.st.chant = 4; const hc = b.hp; playCard(D, 0, 0);
+  check("Chantwell's Cry: 3 per Chant", hc - b.hp === 12, `${hc - b.hp}`);
+
+  const K = fightWith(['lagahoo'], S.deck, 'stick'), kl = K.enemies[0]; K.run.charms = ['bois', 'kalindaDrum', 'gayelleRing'];
+  kl.hp = kl.maxHp = 500; K.p.hp = K.p.maxHp = 999; kl.intent = 'lash'; K.p.st.ready = 2; K.p.guard = 0;
+  K.p.powers.queen = 1; K.p.powers.moruga = 1;
+  endTurn(K); enemyAct(K, kl);
+  check('the Kalinda Drum (+3), Queen of the Gayelle (hits twice), the Gayelle Ring (Guard 2) and Moruga Drums (Chant +1)', kl.hp === 490 && K.p.guard === 2 && K.p.st.chant === 1, `${kl.hp} ${K.p.guard} ${K.p.st.chant}`);
+  endEnemyTurn(K);
+  check('her Bois: Ready 2 every turn', K.p.st.ready === 2);
+  const vr = newRun('v', { hero: 'stick' }); vr.charms = ['chantVerse']; vr.fight = { kind: 'fight', enemies: ['douen'], n: 0 };
+  check("the Chantwell's Verse: Chant starts at 1", startFight(vr).p.st.chant === 1);
+  const L = fightWith(['douen'], S.deck, 'stick'); L.p.powers.lavway = 1; L.p.hp = 999; enemyTurn(L);
+  check('Lavway: the Chant grows by 2 a turn', L.p.st.chant === 2);
+
+  const W = fightWith(['douen'], S.deck, 'stick'), dw = W.enemies[0]; dw.hp = 3; dw.intent = 'scratch'; W.p.st.ready = 5; W.p.hp = 999;
+  enemyTurn(W);
+  check('a counter can win the fight', W.over === 'win');
+  const F = fightWith(['soucouyant'], S.deck, 'stick'), sc = F.enemies[0]; sc.hp = 86; sc.intent = 'claw'; F.p.st.ready = 5; F.p.hp = 999;
+  enemyTurn(F);
+  check('a counter that makes the Soucouyant shed her skin keeps her first fireball move', sc.phase === 2 && sc.intent === 'fireball', `${sc.phase} ${sc.intent}`);
+}
+
 // --- Events, shop, rest ---
 {
   let ok = true;
@@ -452,7 +502,7 @@ function botTurn(C) {
       if (!canPlay(C, i)) return;
       const d = cardDef(c);
       let s = 0;
-      for (const o of [...d.ops, ...(C.played >= 2 && d.rhythm ? d.rhythm : [])]) {
+      for (const o of [...d.ops, ...(C.played >= 2 && d.rhythm ? d.rhythm : []), ...(d.read && attacking(C, target) ? d.read : [])]) {
         const many = o.all ? alive(C).length : 1;
         if (o.dmg != null) s += Math.min(dmgCalc(C.p, target, o.dmg) * hitsOf(C, d, o), o.all ? 99 : target.hp + target.guard) * many;
         if (o.tar) s += o.tar + 6 * (o.all ? alive(C) : [target]).filter(e => intentOf(C, e)?.guard).length; // worth it before a jumbie guards
@@ -467,6 +517,9 @@ function botTurn(C) {
         if (o.might) s += 4;
         if (o.boast) s += 3 * o.boast;
         if (o.dmgBoast) s += o.dmgBoast * C.p.st.boast;
+        if (o.dmgChant) s += dmgCalc(C.p, target, o.dmgChant * C.p.st.chant);
+        if (o.ready) s += o.ready * alive(C).filter(e => attacking(C, e)).length; // each attacker gets hit back
+        if (o.chant) s += 3 * o.chant;
         if (o.power) s += C.turn <= 2 ? 14 : 6;
       }
       if (d.type === 'attack' && paysOut(C)) s *= 1.8;

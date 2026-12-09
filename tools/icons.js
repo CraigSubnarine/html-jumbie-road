@@ -22,6 +22,9 @@ const PICK = {
   // The Jab Jab
   lash: 'whiplash', tar: 'goo-spurt', tarPot: 'cauldron', molasses: 'honey-jar', devil: 'devil-mask', blood: 'bleeding-heart',
   chains: 'crossed-chains', imp: 'imp-laugh', helmet: 'horned-helm', drop: 'droplets',
+  // The Stickfighter
+  stick: 'bo', parry: 'shield-reflect', dodge: 'dodge', dare: 'sonic-shout', thrust: 'thrust', leg: 'leg', wound: 'bleeding-wound',
+  riposte: 'riposte', sing: 'sing', ring: 'boxing-ring', whirl: 'whirlwind', knockout: 'knockout', queen: 'queen-crown',
 };
 
 const authors = new Set(), out = {};

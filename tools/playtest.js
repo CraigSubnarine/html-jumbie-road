@@ -243,7 +243,7 @@ async function phone(browser) {
   await shot('phone-08-over.png');
   await tap('#over [data-action=again]');
   const picks = await page.evaluate(() => [...document.querySelectorAll('#heroes .heroPick:not(:disabled)')].map(b => b.dataset.hero).join());
-  check('phone: Play again lets you choose your hero: the Moko Jumbie, the Midnight Robber, or the Jab Jab (Chapter 2 was beaten)', (await visible(page, 'heroes')) && picks === 'moko,robber,jab', picks);
+  check('phone: Play again lets you choose your hero: all four, since the run beat every chapter', (await visible(page, 'heroes')) && picks === 'moko,robber,jab,stick', picks);
   await shot('phone-09-heroes.png');
   await tap('#heroes [data-hero=robber]');
   const rt = await page.evaluate(() => ({ state: jr.state, hero: jr.run?.hero, who: document.querySelector('#talkIn .nm')?.textContent, side: document.querySelector('#talkIn .talkbox')?.className }));
@@ -299,6 +299,37 @@ async function phone(browser) {
   check('phone: the third whip in a turn hits three times, and Pay the Devil costs 3 HP and no Beats', /3.*3/.test(third ?? '') && jp.cracks === 3 && jp.beats === 0 && jp.hp === hpBefore - 3 && errors.length === errs1,
     JSON.stringify({ third, ...jp, hpBefore, errors: errors.slice(errs1) }));
   await shot('phone-09-jab.png');
+
+  // The Stickfighter (unlocked by a Chapter 3 boss): Ready strikes back at a jumbie that attacks her, for Ready + Chant.
+  await tap('#pauseBtn');
+  await tap('#pause [data-action=menu]');
+  await tap('#newBtn'); await tap('#newBtn'); // the second tap gives up the Jab Jab's saved run
+  const picks4 = await page.evaluate(() => [...document.querySelectorAll('#heroes .heroPick:not(:disabled)')].map(b => b.dataset.hero).join());
+  await tap('#heroes [data-hero=stick]');
+  const st = await page.evaluate(() => ({ state: jr.state, hero: jr.run?.hero }));
+  for (let n = 0; n < 20 && (await page.evaluate(() => jr.state === 'talk')); n++) await tap('#talk');
+  check("phone: the Stickfighter's first run opens with her story, then the map with her deck and Bois", picks4 === 'moko,robber,jab,stick' && st.state === 'talk' && st.hero === 'stick'
+    && (await view()) === 'map' && (await page.evaluate(() => jr.run.deck[0].id === 'boisStrike' && jr.run.charms[0] === 'bois')), JSON.stringify({ picks4, ...st }));
+  await tap('.node.can');
+  await idle();
+  const errs2 = errors.length;
+  await page.evaluate(() => {
+    const C = jr.C;
+    C.draw.push(...C.hand);
+    C.hand = ['turnBack', 'boisStrike'].map((id, k) => ({ uid: 970 + k, id, up: false }));
+    for (const e of C.enemies) { e.hp = e.maxHp = 300; e.intent = Object.keys(ENEMIES[e.key].moves).find(m => ENEMIES[e.key].moves[m].ops.some(o => o.dmg != null)); }
+    render();
+  });
+  const sf = await page.evaluate(() => ({ who: document.querySelector('#u-p .who')?.textContent, ready: document.querySelector('#u-p .st.ready')?.textContent, ctr: document.querySelectorAll('.intent .ctr').length }));
+  await tap('#hand [data-hand="0"]'); await tap('#hand [data-hand="0"]'); await idle();
+  const hp0 = await page.evaluate(() => jr.C.enemies.map(e => e.hp).join());
+  await tap('#endTurn');
+  await idle();
+  const sb = await page.evaluate(() => ({ hp: jr.C.enemies.map(e => e.hp).join(), chant: jr.C.p.st.chant, ready: jr.C.p.st.ready }));
+  check('phone: the Stickfighter starts Ready 2 (her Bois), the bubbles show she strikes back, and each jumbie that attacks gets hit back',
+    sf.who === 'Stickfighter' && sf.ready === '2' && sf.ctr > 0 && sb.hp !== hp0 && sb.chant === 1 && sb.ready === 2 && errors.length === errs2,
+    JSON.stringify({ ...sf, hp0, ...sb, errors: errors.slice(errs2) }));
+  await shot('phone-09-stick.png');
 
   // The Folklore Book, from the main menu.
   await tap('#pauseBtn');

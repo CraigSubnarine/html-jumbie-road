@@ -274,8 +274,8 @@ function gameOver(won) {
 // ---------- Drawing ----------
 const ROOM = { fight: 'Jumbies', elite: 'Strong jumbie', event: 'Folk tale', chest: 'Treasure' };
 const roomName = k => (k === 'boss' ? `The ${ENEMIES[bossOf(run)].name}` : actOf(run)[k]?.name ?? ROOM[k]); // rest and shop change with the chapter
-const stName = k => STATUS_NAME[k] ?? k[0].toUpperCase() + k.slice(1); // Salted, Shaken, Burn, Tarred, Might, Boast
-const STS = [['salted', 'salt'], ['shaken', 'debuff'], ['burn', 'fire'], ['tar', 'tar'], ['might', 'buff'], ['boast', 'shout']];
+const stName = k => STATUS_NAME[k] ?? k[0].toUpperCase() + k.slice(1); // Salted, Shaken, Burn, Tarred, Might, Boast, Ready, Chant
+const STS = [['salted', 'salt'], ['shaken', 'debuff'], ['burn', 'fire'], ['tar', 'tar'], ['might', 'buff'], ['boast', 'shout'], ['ready', 'ready'], ['chant', 'chant']];
 const pic = k => PIC[k] ?? ICON[k] ?? ''; // the big game-icons.net picture (js/icons.js), else our line icon
 
 function cardHtml(c, o = {}) {
@@ -285,8 +285,8 @@ function cardHtml(c, o = {}) {
     + `<span class="ic">${pic(d.icon)}</span><span class="tx"><span>${cardText(c, o.C).split('\n').map(chips).join('<br>')}</span></span></button>`;
 }
 // Keywords show as chips that look like the badges on the fighters, so "Salted 2" on a card matches what the jumbie wears.
-const CHIP_ICON = { Guard: 'guard', Salted: 'salt', Shaken: 'debuff', Burn: 'fire', Tarred: 'tar', Might: 'buff', Rhythm: 'note', Beats: 'beats', Boast: 'shout', Whip: 'whip' };
-const chips = text => text.replace(/\b(Guard|Salted|Shaken|Burn|Tarred|Might|Rhythm|Fade|Beats|Boast|Whip)\b( \+?\d+)?/g,
+const CHIP_ICON = { Guard: 'guard', Salted: 'salt', Shaken: 'debuff', Burn: 'fire', Tarred: 'tar', Might: 'buff', Rhythm: 'note', Beats: 'beats', Boast: 'shout', Whip: 'whip', Ready: 'ready', Chant: 'chant', Read: 'eye' };
+const chips = text => text.replace(/\b(Guard|Salted|Shaken|Burn|Tarred|Might|Rhythm|Fade|Beats|Boast|Whip|Ready|Chant|Read)\b( \+?\d+)?/g,
   (m, k, n = '') => `<span class="chip k-${k.toLowerCase()}">${ICON[CHIP_ICON[k]] ?? ''}${k}${n}</span>`).replace(/\bALL\b/g, '<b>ALL</b>');
 const kwHtml = text => Object.keys(KEYWORDS).filter(k => new RegExp(`\\b${k}\\b`).test(text)).map(k => `<span class="kw">${chips(k)} ${KEYWORDS[k]}</span>`).join('');
 
@@ -445,7 +445,8 @@ function intentHtml(e) {
   if (!i) return '<div class="intent ghost"></div>';
   return `<div class="intent">${i.dmg != null ? `<span class="atk">${ICON.attack}${i.dmg}${i.hits > 1 ? `×${i.hits}` : ''}</span>` : ''}${i.guard ? `<span class="def">${ICON.guard}</span>` : ''}`
     + `${i.buff ? `<span class="buf">${ICON.buff}</span>` : ''}${i.heal ? `<span class="buf">${ICON.heal}</span>` : ''}${i.debuff ? `<span class="dbf">${ICON.debuff}</span>` : ''}`
-    + `${i.burnBoss ? `<span class="atk">${ICON.fire}</span>` : ''}${i.count ? `<span class="def">${pic('rice')}</span>` : ''}</div>`;
+    + `${i.burnBoss ? `<span class="atk">${ICON.fire}</span>` : ''}${i.count ? `<span class="def">${pic('rice')}</span>` : ''}`
+    + `${i.dmg != null && C.p.st.ready > 0 ? `<span class="ctr" title="You strike back">${ICON.ready}${counterDmg(C, e)}</span>` : ''}</div>`;
 }
 // What a jumbie is about to do, in words (tap it to read this).
 function intentWords(e) {
@@ -468,6 +469,7 @@ function intentWords(e) {
     if (o.write) out.push("Writes one of your cards in the Book: it can't be played");
     if (o.flee) out.push(e.stolen ? `Runs off with ${e.stolen} gold` : 'Runs off');
   }
+  if (i.dmg != null && C.p.st.ready > 0) out.push(`You strike back for ${counterDmg(C, e)} (Ready)`);
   const note = mv.note ?? ENEMIES[e.key].note;
   if (note) out.push(note);
   return out.join(' · ');
@@ -478,6 +480,7 @@ function unitTip(u) {
   const next = p ? '' : intentWords(u);
   return `<b>${p ? heroOf(run).name : u.name}</b>${p ? ` · ${u.hp}/${u.maxHp} HP` : ''} ${chips(has)}`
     + (p && paysOut(C) ? '<br><b>Ready to pay out:</b> your next attack deals double.' : '')
+    + (p && u.st.ready > 0 ? `<br>Each jumbie that attacks you gets hit back for <b>${counterBase(C)}</b>.` : '')
     + (p ? Object.entries(u.powers).map(([k, n]) => `<br><b>${POWERS[k].name}:</b> ${chips(POWERS[k].text(n))}`).join('')
       : `<br>Next: <b>${moveOf(u).name}</b> · ${chips(next)}${u.held?.length ? `<br>Holding: <b>${u.held.map(c => CARDS[c.id].name).join(', ')}</b>` : ''}`
         + (u.stolen ? `<br>Holding <b>${u.stolen} of your gold</b>.` : '')
@@ -603,6 +606,8 @@ function flushLog() {
     if (L.t === 'play') sfx.pan(L.played - 1);
     else if (L.t === 'rhythm') { banner('Rhythm!'); sfx.rhythm(); }
     else if (L.t === 'payout') { banner('Pay out!'); sfx.rhythm(); buzz(40); }
+    else if (L.t === 'counter') { pop(el, 'Strike back!', 'st ready', k); later(() => { sfx.rhythm(); buzz(20); }); hint('counter', 'Strike back! While you have Ready, each jumbie that attacks you gets hit back for Ready plus your Chant.'); }
+    else if (L.t === 'read') { banner('Read it!'); sfx.rhythm(); }
     else if (L.t === 'crack') { if (L.n >= 2) banner(L.n >= 3 ? 'CRACK! CRACK! CRACK!' : 'Crack! Crack!'); sfx.rhythm(); buzz(15); }
     else if (L.t === 'rob') { pop(el, `+${L.gold} gold`, 'st gold', k + 1); later(sfx.coin); }
     else if (L.t === 'heal') pop(el, `+${L.n}`, 'heal', k);
@@ -615,7 +620,7 @@ function flushLog() {
       later(() => { restart(el, 'hit'); if (mine) { sfx.hurt(); buzz(big ? 60 : 30); } else sfx.hit(big); if (big) nudge(); });
     } else if (L.t === 'status') {
       pop(el, `${stName(L.k)} ${L.n}`, `st ${L.k}`, k);
-      burst(el, 'magic4', { salted: '#ffffff', shaken: '#9ad0ff', burn: '#ff9a3a' }[L.k] ?? '#ff8080', 110, k);
+      burst(el, 'magic4', { salted: '#ffffff', shaken: '#9ad0ff', burn: '#ff9a3a', ready: '#ffd23a', chant: '#ffb0e0' }[L.k] ?? '#ff8080', 110, k);
       later(sfx.status);
     }
     else if (L.t === 'die') { later(() => { ghostOut(el); burst(el, 'smoke4', '#b8a8d8', 180); sfx.die(); }); }
@@ -700,6 +705,7 @@ async function play(i, ti, fromRect) {
   if (C !== myC) return;
   if (C.played === 1) hint('intent', 'The bubble over each jumbie shows what it will do on its turn. Block it with Guard, or knock it down first.');
   if (C.cracks === 1 && C.phase === 'player') hint('whip', 'Whip cracked! Your next Whip card this turn hits one more time.');
+  if (C.played === 1 && heroOf(run).chant) hint('read', 'Read the bubbles: a Read bonus fires when the jumbie you aim at is about to attack.');
   if (C.played === 2 && C.phase === 'player') hint('rhythm', "Your next card hits Rhythm! Any card's Rhythm bonus fires when it's your 3rd card (or later) this turn.");
   if (!C.over && C.p.beats === 0 && !C.hand.some((h, k) => canPlay(C, k))) hint('end', 'Out of Beats. Tap End turn.');
   render();

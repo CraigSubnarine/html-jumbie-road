@@ -74,7 +74,7 @@
   .card .cost { position: absolute; top: -8px; left: -8px; z-index: 1; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(#ffe98a, #f0a020);
     color: #2a1600; font: 15px/20px "Lilita One", sans-serif; border: 2px solid #1c1228; }
   .card .nm { font-weight: 800; font-size: 1.08em; line-height: 1.05; min-height: 2.25em; width: calc(100% + 6px); margin: 0 -3px 3px; display: flex; align-items: center; justify-content: center;
-    padding: 1px 5px 1px 10px; border-radius: 7px 7px 0 0; background: var(--c); color: #fff; text-shadow: 0 1px 0 #0007; }
+    padding: 1px 12px 1px 15px; border-radius: 7px 7px 0 0; background: var(--c); color: #fff; text-shadow: 0 1px 0 #0007; }
   .card.up .nm { color: #d4ffb4; }
   .card .gem { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; }
   .card.uncommon .gem { background: #9ad4ff; } .card.rare .gem { background: var(--gold); box-shadow: 0 0 6px var(--gold); }
@@ -91,6 +91,8 @@
   .card.written::after { content: "WRITTEN"; position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%) rotate(-16deg); padding: 1px 5px;
     border: 2px solid #c8302a; border-radius: 4px; color: #c8302a; background: #fff6e0e0; font: 12px/1.2 "Lilita One", sans-serif; letter-spacing: 1px; pointer-events: none; }
   .card.written.off { filter: brightness(.85); } /* keep the red stamp red */
+  .chip.k-ready { background: #8a5a12; } .chip.k-chant { background: #7a2e7a; } .chip.k-read { background: #1f6a5a; } /* the Stickfighter */
+  .st.ready { color: #ffd23a; } .st.chant { color: #ffb0e0; } .intent .ctr { color: #ffd23a; }
   .card .cost.hp { background: radial-gradient(#ff8a9a, #c8243a); color: #fff; } /* Pay the Devil: costs HP */
   .card.jinx .cost { background: radial-gradient(#ff9a9a, #c8302a); color: #fff; }
   .card.sel { transform: translateY(-16px) scale(1.12); z-index: 5; box-shadow: 0 0 0 3px var(--gold), 0 10px 20px #000b; }

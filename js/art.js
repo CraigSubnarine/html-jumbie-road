@@ -116,6 +116,26 @@ const ART = {
     <g ${O}><path d="M42 28 Q30 26 29 12 Q35 21 45 25 Z" fill="#f2e6c8"/><path d="M58 28 Q70 26 71 12 Q65 21 55 25 Z" fill="#f2e6c8"/>
       <path d="M40 35 Q40 24 50 23 Q60 24 60 35 Z" fill="#e8344a"/></g>
     <rect x="40" y="31.5" width="20" height="3.5" rx="1" fill="#ffd23a"/>`),
+  // The Stickfighter: madras head tie, white top, red sash, wide pants, and her bois held across in guard.
+  stick: svg(`
+    ${limb('M44 92 L37 101 L35 111', SKIN, 5)}${limb('M56 92 L63 101 L66 111', SKIN, 5)}
+    <g ${O}><ellipse cx="33" cy="113.5" rx="5" ry="2.8" fill="${SKIN}"/><ellipse cx="68" cy="113.5" rx="5" ry="2.8" fill="${SKIN}"/></g>
+    <path d="M38 77 L62 77 L71 99 L56 101 L50 89 L44 101 L29 99 Z" fill="#5aa0d8" ${O}/>
+    <path d="M40 50 Q50 46 60 50 L62 79 L38 79 Z" fill="#fff4e0" ${O}/>
+    <path d="M43 50 Q50 55 57 50" stroke="${LINE}" stroke-width="1.6" fill="none"/>
+    <g ${O}><rect x="36.5" y="74" width="27" height="6" rx="2" fill="#e8344a"/><path d="M58 79 L61 90 L56 88 Z" fill="#e8344a"/></g>
+    ${limb('M24 87 L86 17', '#8a5a2a', 3.6)}
+    <path d="M30 80 L33 77 M72 33 L75 30" stroke="#ffd23a" stroke-width="2" stroke-linecap="round"/>
+    ${limb('M40 52 L32 62 L38 70', SKIN, 5)}${limb('M60 52 L72 49 L65 41', SKIN, 5)}
+    <g ${O}><circle cx="38.5" cy="70" r="3.4" fill="${SKIN}"/><circle cx="64.5" cy="41" r="3.4" fill="${SKIN}"/></g>
+    <circle cx="50" cy="38" r="8.5" fill="${SKIN}" ${O}/>
+    <circle cx="46.8" cy="38.5" r="1.4" fill="${LINE}"/><circle cx="53.2" cy="38.5" r="1.4" fill="${LINE}"/>
+    <path d="M44.8 35.6 L48.4 36.4 M55.2 35.6 L51.6 36.4" stroke="${LINE}" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M47 43 Q50 44.4 53 43" stroke="${LINE}" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+    <circle cx="41.6" cy="42.5" r="1.8" fill="none" stroke="#ffd23a" stroke-width="1.2"/>
+    <g ${O}><path d="M40.5 37 Q39 25 50 24 Q61 25 59.5 37 Q50 31 40.5 37 Z" fill="#e8344a"/>
+      <path d="M56 26 Q64 17 66 23 Q63 27 58 29 Z" fill="#e8344a"/></g>
+    <path d="M43 29 Q50 26 57 29 M41.5 33 Q50 29 58.5 33 M47 24.5 L45 34 M53 24.5 L55 34" stroke="#ffd23a" stroke-width="1.2" fill="none"/>`),
   // The Soucouyant's skin, shed and lying on the road: an empty face at one end.
   skin: svg(`
     <path d="M8 112 Q10 97 26 98 Q36 90 50 95 Q64 88 76 97 Q92 96 93 110 Q82 119 62 114 Q48 120 33 115 Q18 120 8 112 Z" fill="#b07a50" ${O}/>
@@ -527,6 +547,8 @@ const ICON = {
   shout: g('<path d="M3 10 L7 10 L13 5 L13 19 L7 14 L3 14 Z M16 9 Q18.5 12 16 15 M18.5 6 Q23 12 18.5 18"/>'),
   sun: g('<circle cx="12" cy="14" r="4"/><path d="M12 4 L12 7 M4 14 L7 14 M17 14 L20 14 M6 8 L8 10 M18 8 L16 10 M3 20 L21 20"/>'),
   eye: g('<path d="M2 12 Q12 4 22 12 Q12 20 2 12 Z"/><circle cx="12" cy="12" r="3"/>'),
+  ready: g('<path d="M4 20 L20 4 M4 4 L20 20 M3 17 L7 21 M17 21 L21 17"/>'), // crossed sticks
+  chant: g('<path d="M4 9 L8 9 L13 5 L13 19 L8 15 L4 15 Z M16 9 Q18 12 16 15 M19 6 Q23 12 19 18"/>'),
   wave: g('<path d="M3 9 Q7 5 11 9 T19 9 M3 15 Q7 11 11 15 T19 15"/>'),
   beads: g('<circle cx="12" cy="5" r="2"/><circle cx="17" cy="8" r="2"/><circle cx="18" cy="14" r="2"/><circle cx="14" cy="19" r="2"/><circle cx="8" cy="18" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="7" cy="7" r="2"/>'),
   cup: g('<path d="M5 8 L17 8 L16 18 Q11 21 6 18 Z M17 10 Q21 10 20 13 Q19 15 16 15 M9 3 Q8 5 10 6 M13 3 Q12 5 14 6"/>'),
