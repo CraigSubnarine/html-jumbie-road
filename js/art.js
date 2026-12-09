@@ -23,6 +23,28 @@ const HORSE = `
     <circle class="glow" cx="16" cy="40" r="2.8" fill="#ff4a3a"/><circle cx="8" cy="47" r="1.2" fill="${LINE}"/>
     <g fill="#9ae07a" opacity=".55"><circle cx="3" cy="54" r="3.4"/><circle cx="8" cy="59" r="2.2"/><circle cx="1" cy="61" r="1.6"/></g>`;
 
+// A duppy: a white sheet ghost with blue eyes (the graveyard duppy is the same ghost, muddy and green-eyed).
+const DUPPY = `
+    <path d="M30 60 Q14 70 18 88 M70 60 Q86 70 82 88" stroke="#7a8ab8" stroke-width="8.5" fill="none" stroke-linecap="round" opacity=".9"/>
+    <path d="M30 60 Q14 70 18 88 M70 60 Q86 70 82 88" stroke="#e6f0ff" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M24 108 Q22 30 50 22 Q78 30 76 108 L68 98 L60 108 L50 98 L40 108 L32 98 Z" fill="#e6f0ff" stroke="#7a8ab8" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M62 32 Q72 44 70 98" stroke="#bccbec" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <ellipse cx="41" cy="50" rx="5" ry="7" fill="${LINE}"/><ellipse cx="59" cy="50" rx="5" ry="7" fill="${LINE}"/>
+    ${eyes(41, 51, 59, 51, '#7ac8ff', 1.7)}
+    <ellipse cx="50" cy="68" rx="5" ry="8" fill="${LINE}"/>`;
+
+// An imp of the devil band (red, horns, tail, a big grin); `imp` carries a pitchfork, `chainImp` holds the Dragon's chain.
+const IMP = `
+    ${limb('M60 94 Q80 100 84 84 Q86 74 78 74', '#b02430', 3)}<path d="M76 70 L84 70 L79 78 Z" fill="#b02430" ${O}/>
+    ${limb('M44 98 L41 112 M56 98 L59 112', '#b02430', 4.5)}
+    <g fill="${LINE}"><ellipse cx="40" cy="113" rx="5" ry="2.5"/><ellipse cx="60" cy="113" rx="5" ry="2.5"/></g>
+    <g ${O}><path d="M37 72 Q50 64 63 72 L64 98 Q50 104 36 98 Z" fill="#d8343a"/>
+      <path d="M39 46 L31 28 L46 40 Z M61 46 L69 28 L54 40 Z" fill="#f2e6c8"/>
+      <path d="M37 52 L26 47 L36 58 Z M63 52 L74 47 L64 58 Z" fill="#d8343a"/><circle cx="50" cy="54" r="14" fill="#d8343a"/></g>
+    <path d="M44 82 Q50 86 56 82" stroke="#8a1a24" stroke-width="2" fill="none"/>
+    ${eyes(45, 51, 55, 51, '#ffd84a', 2.6)}
+    <path d="M42 59 Q50 67 58 59 L55.5 60.5 L53.5 64 L50 61.5 L46.5 64 L44.5 60.5 Z" fill="#fff6e0" stroke="${LINE}" stroke-width="1.4" stroke-linejoin="round"/>`;
+
 const ART = {
   // The hero: a Moko Jumbie in full Carnival colour (warm reds, gold and green: never mistaken for a jumbie).
   hero: svg(`
@@ -102,14 +124,7 @@ const ART = {
     <path d="M46 63 L54 63 L50 71 Z" fill="#f0a830" ${O}/>
     <path d="M40 103 L38 110 M44 104 L44 110 M56 104 L56 110 M60 103 L62 110" stroke="#f0a830" stroke-width="2.4" stroke-linecap="round"/>`),
   // Duppy: a drifting ghost.
-  duppy: svg(`
-    <path d="M30 60 Q14 70 18 88 M70 60 Q86 70 82 88" stroke="#7a8ab8" stroke-width="8.5" fill="none" stroke-linecap="round" opacity=".9"/>
-    <path d="M30 60 Q14 70 18 88 M70 60 Q86 70 82 88" stroke="#e6f0ff" stroke-width="5" fill="none" stroke-linecap="round"/>
-    <path d="M24 108 Q22 30 50 22 Q78 30 76 108 L68 98 L60 108 L50 98 L40 108 L32 98 Z" fill="#e6f0ff" stroke="#7a8ab8" stroke-width="2.4" stroke-linejoin="round"/>
-    <path d="M62 32 Q72 44 70 98" stroke="#bccbec" stroke-width="5" fill="none" stroke-linecap="round"/>
-    <ellipse cx="41" cy="50" rx="5" ry="7" fill="${LINE}"/><ellipse cx="59" cy="50" rx="5" ry="7" fill="${LINE}"/>
-    ${eyes(41, 51, 59, 51, '#7ac8ff', 1.7)}
-    <ellipse cx="50" cy="68" rx="5" ry="8" fill="${LINE}"/>`),
+  duppy: svg(DUPPY),
   // Bacoo: a small rust-red imp that lives in a green bottle.
   bacoo: svg(`
     <g ${O}><path d="M66 112 L66 76 Q66 66 74 62 L74 50 L82 50 L82 62 Q90 66 90 76 L90 112 Z" fill="#3c9a5a"/>
@@ -356,6 +371,112 @@ const ART = {
       <path d="M20 112 Q34 100 42 86 L46 112 Z M80 112 Q66 100 58 86 L54 112 Z"/>
       <path d="M50 54 Q10 50 8 34 Q30 40 46 30 Q30 18 40 8 Q50 22 54 30 Q68 14 82 18 Q70 30 60 36 Q86 34 94 46 Q70 54 50 54 Z"/></g>
     ${eyes(30, 104, 36, 104, '#bff27a', 1.6)}${eyes(64, 100, 70, 100, '#bff27a', 1.6)}${eyes(48, 80, 53, 80, '#ffd84a', 1.4)}`),
+
+  // ---- Chapter 3: the Great House ----
+  // Dutchman jumbie: the ghost of an old planter, broad hat, long coat, a cane, and no feet.
+  dutchy: svg(`
+    <circle cx="50" cy="76" r="36" fill="#9af2c8" opacity=".08"/>
+    ${limb('M80 76 L84 112', '#6a4a2a', 3)}
+    <g ${O}><path d="M34 62 Q50 56 66 62 L70 108 Q63 100 57 110 Q51 100 45 110 Q39 100 30 108 Z" fill="#2e4a56"/>
+      <circle cx="50" cy="45" r="12" fill="#b8d8c8"/>
+      <path d="M39 35 L41 16 L59 16 L61 35 Z" fill="#1e2a30"/><ellipse cx="50" cy="35" rx="23" ry="5" fill="#1e2a30"/></g>
+    <path d="M41 30 L59 30" stroke="#c8a040" stroke-width="3"/>
+    <path d="M44 62 L50 74 L56 62 Z" fill="#e8e0d0" ${O}/>
+    <g fill="#c8a040"><circle cx="50" cy="82" r="1.8"/><circle cx="50" cy="90" r="1.8"/></g>
+    ${limb('M64 70 L80 76', '#2e4a56', 4.5)}<circle cx="80" cy="76" r="3" fill="#b8d8c8" ${O}/>
+    ${limb('M36 70 L28 86', '#2e4a56', 4.5)}<circle cx="27" cy="88" r="3" fill="#b8d8c8" ${O}/>
+    ${eyes(45, 46, 55, 46, '#9af2c8', 2.6)}
+    <path d="M45 53 Q50 51 55 53" stroke="${LINE}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`),
+  imp: svg(IMP + `
+    ${limb('M74 22 L74 112', '#8a6a3a', 2.6)}${limb('M67 32 L67 23 M74 32 L74 18 M81 32 L81 23 M66 32 L82 32', '#c8c8d8', 2)}
+    ${limb('M61 76 L74 70', '#d8343a', 4)}<circle cx="74" cy="70" r="3" fill="#d8343a" ${O}/>
+    ${limb('M39 76 L30 86', '#d8343a', 4)}`),
+  chainImp: svg(IMP + `
+    ${limb('M0 64 Q16 76 33 79', '#a8a8c0', 3.5, '4 3')}
+    ${limb('M39 76 L33 79', '#d8343a', 4)}<circle cx="33" cy="79" r="3" fill="#d8343a" ${O}/>
+    ${limb('M61 76 L67 88', '#d8343a', 4)}`),
+  // A graveyard duppy rising out of its grave, muddy and green-eyed.
+  graveDuppy: svg(`
+    <g ${O}><path d="M62 112 L62 56 Q62 42 77 42 Q92 42 92 56 L92 112 Z" fill="#5a5a74"/></g>
+    <path d="M70 60 L84 60 M77 53 L77 74" stroke="#3a3a50" stroke-width="3.5" stroke-linecap="round"/>
+    ${DUPPY.replaceAll('#e6f0ff', '#d4e2cc').replaceAll('#7a8ab8', '#5a7a5a').replaceAll('#bccbec', '#b0c4a6').replaceAll('#7ac8ff', '#bff27a')}
+    <path d="M10 116 Q28 100 50 104 Q72 100 90 116 Z" fill="#4a3424" ${O}/>
+    <g fill="#6a4a34"><circle cx="30" cy="110" r="2"/><circle cx="62" cy="107" r="1.6"/><circle cx="76" cy="112" r="1.8"/></g>`),
+  // Ole Higue: Guyana's soucouyant, a blue ball of fire with an old woman's face and wild white hair.
+  oleHigue: svg(`
+    <circle cx="50" cy="62" r="42" fill="#3ac8ff" opacity=".2"/>
+    <path d="M50 110 Q14 106 20 70 Q24 48 36 38 Q34 54 44 56 Q38 34 54 14 Q55 36 66 44 Q70 32 68 24 Q90 48 82 80 Q76 108 50 110 Z" fill="#2a8ae8" ${O}/>
+    <path d="M50 102 Q30 98 32 78 Q34 66 42 60 Q44 70 50 70 Q50 58 60 50 Q72 68 68 84 Q64 100 50 102 Z" fill="#8ae8ff"/>
+    <path d="M28 86 Q22 62 34 50 Q38 40 50 38 Q62 40 66 50 Q78 62 72 86 Q66 70 64 60 Q56 54 50 56 Q44 54 36 60 Q34 70 28 86 Z" fill="#f2f2f2" stroke="${LINE}" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M37 74 Q41 70 46 73 M54 73 Q59 70 63 74" stroke="${LINE}" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+    ${eyes(42, 79, 58, 79, '#ff4a6a', 3)}
+    <path d="M47 82 L50 86 L53 82" stroke="${LINE}" stroke-width="1.6" fill="none"/>
+    <path d="M42 90 Q50 96 58 90 L55.5 91 L53.5 95 L50 91.5 L46.5 95 L44.5 91 Z" fill="#fff6e0" stroke="${LINE}" stroke-width="1.3" stroke-linejoin="round"/>`),
+  // The devil band's Dragon: green, gold spikes, jaws open toward you, a chain trailing back to its imps.
+  dragon: svg(`
+    ${limb('M36 78 Q62 106 100 100', '#a8a8c0', 3.5, '4 3')}
+    ${limb('M72 88 Q92 92 94 74 Q96 62 86 60', '#2e8a4a', 6)}<path d="M84 55 L93 53 L89 64 Z" fill="#e8b030" ${O}/>
+    ${limb('M42 96 L40 110 M66 96 L68 110', '#2e8a4a', 7)}
+    <g fill="${LINE}"><path d="M34 109 L46 109 L44 114 L36 114 Z M62 109 L74 109 L72 114 L64 114 Z"/></g>
+    <g ${O}><path d="M32 66 L38 56 L44 66 L50 56 L56 66 L62 56 L68 66 L74 58 L76 70 Z" fill="#e8b030"/>
+      <ellipse cx="56" cy="82" rx="24" ry="17" fill="#3aa860"/>
+      <path d="M42 72 Q32 50 20 46 L4 52 Q2 60 10 61 L6 66 Q8 72 16 70 L22 70 Q34 74 38 86 Z" fill="#3aa860"/>
+      <path d="M21 47 L24 35 L30 49 Z" fill="#e8b030"/></g>
+    <path d="M6 62.5 L19 61" stroke="#c8302a" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M9 60 L10 63 M13 59.6 L14 62.6" stroke="#fff6e0" stroke-width="1.5"/>
+    <ellipse cx="58" cy="88" rx="14" ry="8" fill="#9ad07a"/>
+    ${limb('M34 74 L40 80', '#a8a8c0', 4.5, '3 2')}
+    <g fill="#c8c8d8" opacity=".6"><circle cx="2" cy="50" r="3"/><circle cx="6" cy="44" r="2"/></g>
+    <circle class="glow" cx="18" cy="52" r="2.8" fill="#ffd84a"/>`),
+  // The Bookman: devil mas, a huge horned mask, a long gown, the open Book and a quill.
+  bookman: svg(`
+    <circle cx="50" cy="62" r="44" fill="#ff4a3a" opacity=".1"/>
+    <g ${O}><path d="M30 62 Q50 54 70 62 L80 113 L20 113 Z" fill="#5a1a2e"/></g>
+    <path d="M23 108 L77 108" stroke="#e8b030" stroke-width="3"/><path d="M44 64 L41 106 M56 64 L59 106" stroke="#7a2a42" stroke-width="2"/>
+    <g ${O}><path d="M32 22 L22 4 L41 16 Z M68 22 L78 4 L59 16 Z" fill="#f2e6c8"/>
+      <path d="M30 24 Q50 12 70 24 L68 50 Q50 62 32 50 Z" fill="#c8302a"/></g>
+    <path d="M36 30 Q42 26 46 31 M54 31 Q58 26 64 30" stroke="${LINE}" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    ${eyes(41, 35, 59, 35, '#ffd84a', 3.4)}
+    <path d="M47 38 L50 43 L53 38" stroke="${LINE}" stroke-width="1.8" fill="none"/>
+    <path d="M38 46 Q50 54 62 46 L58.5 47.5 L56 51 L53 48.5 L50 52 L47 48.5 L44 51 L41.5 47.5 Z" fill="#fff6e0" stroke="${LINE}" stroke-width="1.4" stroke-linejoin="round"/>
+    ${limb('M66 68 L78 76', '#5a1a2e', 5)}${limb('M79 75 L89 54', '#f2f2f2', 1.6)}<path d="M87 58 Q96 44 93 34 Q84 44 85 57 Z" fill="#f2f2f2" ${O}/>
+    ${limb('M34 68 L26 80', '#5a1a2e', 5)}
+    <g ${O}><path d="M12 76 L46 70 L48 96 L14 102 Z" fill="#f4ecd4"/></g>
+    <path d="M30 73 L31 99" stroke="#8a7a5a" stroke-width="1.6"/>
+    <path d="M17 82 L27 80.5 M17 87 L27 85.5 M17 92 L27 90.5 M34 79 L44 77.5 M34 84 L44 82.5 M34 89 L44 87.5" stroke="#8a7a5a" stroke-width="1.2"/>`),
+  // The Dutchman: a grander ghost planter, with a ruff, a grey beard, his ledger and spilled gold.
+  dutchman: svg(`
+    <circle cx="50" cy="66" r="44" fill="#9af2c8" opacity=".1"/>
+    <g fill="#e8c040" ${O}><ellipse cx="20" cy="112" rx="6" ry="2.5"/><ellipse cx="28" cy="109" rx="6" ry="2.5"/><ellipse cx="80" cy="112" rx="6" ry="2.5"/></g>
+    <g ${O}><path d="M30 60 Q50 52 70 60 L76 112 L24 112 Z" fill="#3a2a4a"/></g>
+    <path d="M50 62 L50 112" stroke="#e8c040" stroke-width="2.5"/>
+    <g fill="#e8c040"><circle cx="45" cy="74" r="1.8"/><circle cx="45" cy="84" r="1.8"/><circle cx="45" cy="94" r="1.8"/></g>
+    <g ${O}><circle cx="50" cy="40" r="13" fill="#bcd4c4"/>
+      <ellipse cx="50" cy="57" rx="17" ry="5" fill="#f2eee4"/>
+      <path d="M40 46 Q50 68 60 46 Q56 52 50 52 Q44 52 40 46 Z" fill="#9aa8a0"/>
+      <path d="M38 30 L40 8 L60 8 L62 30 Z" fill="#1e1a28"/><ellipse cx="50" cy="30" rx="26" ry="6" fill="#1e1a28"/></g>
+    <path d="M40 24 L60 24" stroke="#e8c040" stroke-width="3"/>
+    ${limb('M68 64 L82 80', '#3a2a4a', 5)}
+    <g ${O}><path d="M74 72 L94 68 L96 92 L76 96 Z" fill="#6a3a22"/></g>
+    <path d="M78 77 L92 74 M78 82 L92 79 M78 87 L92 84" stroke="#e8c040" stroke-width="1.4"/>
+    ${limb('M32 64 L20 84', '#3a2a4a', 5)}<circle cx="19" cy="86" r="3.5" fill="#bcd4c4" ${O}/>
+    ${eyes(45, 40, 55, 40, '#9af2c8', 2.8)}`),
+  // Folk tale pictures (night silhouettes).
+  dameLorraine: svg(`
+    <g fill="${INK}"><path d="M30 112 Q20 92 32 78 Q24 68 36 60 Q50 54 64 60 Q76 68 68 78 Q80 92 70 112 Z"/>
+      <circle cx="50" cy="44" r="10"/><ellipse cx="50" cy="34" rx="24" ry="5"/><path d="M38 34 Q40 20 50 18 Q60 20 62 34 Z"/></g>
+    <path d="M60 22 Q70 8 80 14" stroke="#ff7ac8" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M70 72 L86 58 Q93 67 84 77 Z" fill="#ffd84a" opacity=".85"/>
+    <g fill="#fff2c4"><circle cx="44" cy="58" r="1.5"/><circle cx="50" cy="59" r="1.5"/><circle cx="56" cy="58" r="1.5"/></g>
+    ${eyes(46, 44, 54, 44, '#ff9ad0', 1.8)}`),
+  pierrot: svg(`
+    <g fill="${INK}"><path d="M34 112 L30 100 L36 96 L28 84 L36 80 L30 68 L40 62 Q50 56 60 62 L70 68 L64 80 L72 84 L64 96 L70 100 L66 112 Z"/>
+      <circle cx="50" cy="46" r="10"/><path d="M40 40 L50 18 L60 40 Z"/></g>
+    <g stroke-width="2.4" stroke-linecap="round"><path d="M36 86 L42 84" stroke="#ff4d6d"/><path d="M58 76 L64 78" stroke="#ffd23a"/>
+      <path d="M44 100 L50 98" stroke="#38b6ff"/><path d="M56 94 L62 96" stroke="#2fc26b"/><path d="M40 70 L46 72" stroke="#38b6ff"/></g>
+    <circle cx="50" cy="16" r="3" fill="#ffd23a"/>
+    <path d="M70 70 L86 56 L90 62 L76 74 Z" fill="#fff2c4"/>
+    ${eyes(46, 46, 54, 46, '#ffd84a', 1.8)}`),
 };
 
 // Small glyphs for cards, charms, map rooms and intents (24×24, drawn in currentColor).

@@ -37,7 +37,10 @@ const heroOf = run => HEROES[run?.hero] ?? HEROES.moko; // runs saved before the
 const mine = (x, hero) => !x.hero || x.hero === hero; // cards and charms for everyone, or for this hero
 const pool = (rarity, hero = 'moko') => Object.keys(CARDS).filter(k => CARDS[k].rarity === rarity && mine(CARDS[k], hero));
 const hasCharm = (run, k) => run.charms.includes(k);
-const cardDef = c => { const d = CARDS[c.id]; return c.up && d.up ? { ...d, ...d.up, name: d.name + '+' } : d; };
+const cardDef = c => {
+  const d = CARDS[c.id], b = c.up && d.up ? { ...d, ...d.up, name: d.name + '+' } : d;
+  return c.jinx ? { ...b, cost: b.cost + c.jinx } : b; // Bad Luck: costs 1 more this turn
+};
 const canUpgrade = c => !c.up && !!CARDS[c.id].up;
 // The chapter you're on (1-based), and the boss waiting at the end of it (runs saved before the boss pool met the first one).
 const actOf = run => ACTS[(run?.act ?? 1) - 1];
@@ -152,7 +155,9 @@ const alive = C => C.enemies.filter(e => !e.dead);
 const bosses = C => alive(C).filter(e => !ENEMIES[e.key].minion); // the ones you have to beat
 const phaseDef = e => (e.phase === 2 ? ENEMIES[e.key].phase2 : ENEMIES[e.key]);
 // The move it will make: its intent, or the `ifSalted` move while it's Salted (the Soucouyant's skin shrivels).
-const moveOf = e => { const d = phaseDef(e), mv = d.moves[e.intent]; return mv?.ifSalted && e.st.salted > 0 ? d.moves[mv.ifSalted] : mv; };
+// While it counts rice, it skips the move.
+const COUNTING = { name: 'Counting the rice', note: 'It has to count every grain, so it skips this move.', ops: [] };
+const moveOf = e => { if (e.counting) return COUNTING; const d = phaseDef(e), mv = d.moves[e.intent]; return mv?.ifSalted && e.st.salted > 0 ? d.moves[mv.ifSalted] : mv; };
 // A boss can't heal while her skin is Salted or torn up.
 const canHeal = (C, e) => !ENEMIES[e.key].boss || !C.enemies.some(m => ENEMIES[m.key].minion && (m.dead || m.st.salted > 0));
 // The Midnight Robber's Boast pays out on the next attack once it reaches 5 (less with his charm or power).
@@ -168,6 +173,7 @@ function startFight(run) {
   const scale = 1 + TUNE.nightScale * (run.night - 1);
   const C = {
     run, kind: f.kind, r, ai: rng(s + '/ai'), turn: 0, played: 0, phase: 'player', over: null, log: [], hpStart: run.hp, loot: 0, x2: false,
+    lost: 0, written: [], pageDmg: 0, // gold the jumbies hold, cards in the Bookman's Book, damage to him this turn
     p: { isPlayer: true, hp: run.hp, maxHp: run.maxHp, guard: 0, beats: 0, st: ST(), powers: {} },
     enemies: [], hand: [], discard: [], faded: [],
   };
@@ -178,6 +184,8 @@ function startFight(run) {
     if (hasCharm(run, 'bullHorn')) e.st.shaken += 1;
     if (hasCharm(run, 'flambeau')) e.st.burn += 3;
     for (const [k, n] of Object.entries(run.nextFight ?? {})) e.st[k] += n;
+    const gives = ENEMIES[e.key].gives;
+    for (let n = 0; n < (gives?.[1] ?? 0); n++) C.draw.splice(ri(r, 0, C.draw.length), 0, { uid: 900 + 10 * e.i + n, id: gives[0], up: false });
     chooseIntent(C, e);
     if (ENEMIES[e.key].taunts) C.log.push({ t: 'taunt', e: e.i, text: ENEMIES[e.key].taunts[0] });
   }
@@ -207,14 +215,14 @@ function chooseIntent(C, e) {
 // What an enemy is about to do, with damage as it would land on you right now (for the intent bubble).
 function intentOf(C, e) {
   if (e.dead || !e.intent) return null;
-  const mv = moveOf(e), info = { name: mv.name };
+  const mv = moveOf(e), info = { name: mv.name, count: !!e.counting };
   for (const o of mv.ops) {
     if (o.dmg != null) { info.dmg = dmgCalc(e, C.p, Math.round(o.dmg * e.scale)); info.hits = o.hits ?? 1; }
     if (o.guard) info.guard = o.guard;
     if (o.might) info.buff = true;
     if ((o.heal && canHeal(C, e)) || o.mend) info.heal = true;
     if (o.burnBoss) info.burnBoss = true;
-    if (o.salted || o.shaken || o.burn || o.addCard || o.grab || o.pull || o.capsize) info.debuff = true;
+    if (o.salted || o.shaken || o.burn || o.addCard || o.grab || o.pull || o.capsize || o.jinx || o.write || o.steal || o.ledger) info.debuff = true;
   }
   return info;
 }
@@ -232,8 +240,15 @@ function hurt(C, dst, amount) {
   dst.guard -= blocked;
   dst.hp -= lost;
   C.log.push({ t: 'hit', to: who(dst), dmg: amount, blocked, lost });
+  if (!dst.isPlayer && C.phase === 'player' && ENEMIES[dst.key].tear) tearPages(C, dst, amount);
   afterHp(C, dst);
   return lost;
+}
+// Deal the Bookman `tear` in one turn and the newest page of the Book comes out: its card can be played again.
+function tearPages(C, e, n) {
+  C.pageDmg += n;
+  const at = ENEMIES[e.key].tear;
+  while (C.written.length && C.pageDmg >= at) { C.pageDmg -= at; C.log.push({ t: 'tear', e: e.i, card: C.written.pop() }); }
 }
 function loseHp(C, u, n, why) {
   u.hp -= n;
@@ -251,19 +266,38 @@ function afterHp(C, u) {
     }
     return;
   }
+  if (u.isPlayer) { u.hp = 0; C.over = 'lose'; return; }
+  if (u.dead) { u.hp = 0; return; }
+  const d = ENEMIES[u.key];
+  if (d.rises && !u.risen && !(u.st.salted > 0)) { // a graveyard duppy gets up once more, unless it's Salted
+    Object.assign(u, { risen: true, hp: Math.round(u.maxHp / 2) });
+    C.log.push({ t: 'rise', e: u.i });
+    return;
+  }
   u.hp = 0;
-  if (u.isPlayer) { C.over = 'lose'; return; }
-  if (u.dead) return;
   u.dead = true;
   u.intent = null;
   C.log.push({ t: 'die', e: u.i });
-  const d = ENEMIES[u.key];
   for (const [k, n] of Object.entries(d.onDie ?? {})) for (const b of bosses(C)) addStatus(C, b, k, n);
   if (u.held?.length) { C.log.push({ t: 'release', e: u.i, n: u.held.length }); for (const c of u.held.splice(0)) (C.hand.length < 10 ? C.hand : C.discard).push(c); }
+  if (u.stolen) { C.lost -= u.stolen; C.log.push({ t: 'rob', e: u.i, gold: u.stolen }); u.stolen = 0; } // its gold comes back
   if (hasCharm(C.run, 'coffinShoes')) addStatus(C, C.p, 'boast', 1);
+  checkWin(C);
+}
+// The fight is won once every jumbie you have to beat is gone; its minions go with it.
+function checkWin(C) {
   if (bosses(C).length) return;
-  for (const m of alive(C)) { Object.assign(m, { hp: 0, dead: true, intent: null }); C.log.push({ t: 'die', e: m.i }); } // minions go with their boss
+  for (const m of alive(C)) { Object.assign(m, { hp: 0, dead: true, intent: null }); C.log.push({ t: 'die', e: m.i }); }
   C.over = 'win';
+}
+// Gold a jumbie takes from you (it holds it till it dies). Returns how much it got.
+function takeGold(C, e, n) {
+  const g = Math.min(n, Math.max(0, C.run.gold - C.lost));
+  if (!g) return 0;
+  C.lost += g;
+  e.stolen = (e.stolen ?? 0) + g;
+  C.log.push({ t: 'steal', e: e.i, gold: g });
+  return g;
 }
 function addStatus(C, u, k, n) {
   if (k === 'salted' && !u.isPlayer && hasCharm(C.run, 'saltPouch')) n += 1;
@@ -305,16 +339,22 @@ function startTurn(C) {
   if (P.powers.drum) addStatus(C, P, 'boast', P.powers.drum);
   drawCards(C, heroOf(C.run).draw - (P.short ?? 0));
   P.short = 0;
+  C.pageDmg = 0;
+  for (let k = 0; k < (P.jinx ?? 0); k++) {
+    const can = C.hand.filter(c => cardDef(c).cost != null && !c.jinx);
+    if (can.length) pick(C.ai, can).jinx = 1;
+  }
+  P.jinx = 0;
 }
 
 // ---------- Cards ----------
 const allOps = d => [...d.ops, ...(d.rhythm ?? [])];
-const needsTarget = c => allOps(cardDef(c)).some(o => ((o.dmg != null || o.salted || o.shaken || o.burn) && !o.all && !o.random) || o.dmgGuard || o.dmgBoast);
+const needsTarget = c => allOps(cardDef(c)).some(o => ((o.dmg != null || o.salted || o.shaken || o.burn || o.count) && !o.all && !o.random) || o.dmgGuard || o.dmgBoast);
 function canPlay(C, i) {
   const c = C.hand[i];
   if (!c || C.over || C.phase !== 'player') return false;
   const d = cardDef(c);
-  return !d.unplayable && d.cost <= C.p.beats;
+  return !d.unplayable && d.cost <= C.p.beats && !C.written.includes(c.id);
 }
 function playCard(C, i, ti) {
   if (!canPlay(C, i)) return false;
@@ -322,6 +362,7 @@ function playCard(C, i, ti) {
   let target = C.enemies[ti];
   if (!target || target.dead) target = alive(C)[0];
   C.p.beats -= d.cost;
+  delete c.jinx;
   C.hand.splice(i, 1);
   C.played++;
   C.log.push({ t: 'play', card: c, played: C.played, target: needsTarget(c) ? target.i : null });
@@ -374,6 +415,7 @@ function playerOps(C, ops, target) {
     if (o.boast) addStatus(C, P, 'boast', o.boast);
     for (const k of ['salted', 'shaken', 'burn']) if (o[k]) for (const t of o.all ? alive(C) : [target]) if (!t.dead) addStatus(C, t, k, o[k]);
     if (o.power) P.powers[o.power[0]] = (P.powers[o.power[0]] ?? 0) + o.power[1];
+    if (o.count && !target.dead) { target.counting = true; C.log.push({ t: 'count', e: target.i }); addStatus(C, target, 'might', 2); }
   }
 }
 function heal(C, u, n) { n = Math.min(n, u.maxHp - u.hp); if (n > 0) { u.hp += n; C.log.push({ t: 'heal', e: u.i, n }); } }
@@ -397,13 +439,25 @@ function enemyOps(C, e, ops) {
     if (o.burnBoss) for (const b of bosses(C)) addStatus(C, b, 'burn', o.burnBoss);
     for (const k of ['salted', 'shaken', 'burn']) if (o[k]) addStatus(C, P, k, o[k]);
     if (o.addCard) for (let n = 0; n < o.addCard[1]; n++) C.draw.splice(ri(C.r, 0, C.draw.length), 0, { uid: 1000 + C.turn * 10 + n, id: o.addCard[0], up: false });
+    if (o.steal) takeGold(C, e, o.steal);
+    if (o.ledger) e.guard += takeGold(C, e, o.ledger);
+    if (o.jinx) { P.jinx = (P.jinx ?? 0) + o.jinx; C.log.push({ t: 'jinx', e: e.i, n: o.jinx }); }
+    if (o.write) { // the Bookman writes one of your cards (all its copies) into the Book
+      const ids = [...new Set([...C.draw, ...C.discard, ...C.hand].map(c => c.id))].filter(id => CARDS[id].cost != null && !CARDS[id].unplayable && !C.written.includes(id));
+      if (ids.length) { const id = pick(C.ai, ids); C.written.push(id); C.log.push({ t: 'write', e: e.i, card: id }); }
+    }
+    if (o.flee) { // an imp runs off with whatever it stole
+      Object.assign(e, { dead: true, fled: true, intent: null });
+      C.log.push({ t: 'flee', e: e.i, gold: e.stolen ?? 0 });
+      checkWin(C);
+    }
   }
 }
 
 // ---------- Turns: you end yours, then each enemy acts in order (one call each, so the UI can animate them) ----------
 function endTurn(C) {
   if (C.phase !== 'player' || C.over) return false;
-  for (const c of C.hand) (cardDef(c).fadeAtEnd ? C.faded : C.discard).push(c);
+  for (const c of C.hand) { (cardDef(c).fadeAtEnd ? C.faded : C.discard).push(c); delete c.jinx; }
   C.hand = [];
   tickDown(C.p, ['shaken']);
   C.phase = 'enemy';
@@ -415,6 +469,7 @@ function enemyAct(C, e) {
   const mv = moveOf(e);
   C.log.push({ t: 'act', e: e.i, name: mv.name });
   enemyOps(C, e, mv.ops);
+  e.counting = false;
 }
 function endEnemyTurn(C) {
   if (C.over) return;
@@ -436,12 +491,12 @@ function fightWon(C) {
   addScore(run, TUNE.score[kind]);
   if (C.p.hp >= C.hpStart) { run.stats.perfect++; addScore(run, TUNE.score.perfect); }
   if (hasCharm(run, 'cocoaTea')) run.hp = Math.min(run.maxHp, run.hp + 5);
-  const g = TUNE.gold[kind], gold = Math.round((ri(run.r.misc, g[0], g[1]) + C.loot) * (hasCharm(run, 'mauby') ? 1.25 : 1));
-  run.gold += gold;
+  const g = TUNE.gold[kind], gold = Math.round((ri(run.r.misc, g[0], g[1]) + C.loot) * (hasCharm(run, 'mauby') ? 1.25 : 1)) - C.lost;
+  run.gold = Math.max(0, run.gold + gold);
   const charm = kind === 'elite' ? drawCharm(run) : null;
   if (charm) gainCharm(run, charm);
   run.fight = null;
-  run.reward = { kind, gold, charm, cards: cardOffer(run, kind) };
+  run.reward = { kind, gold, lost: C.lost, charm, cards: cardOffer(run, kind) };
   return run.reward;
 }
 function fightLost(C) { C.run.hp = 0; C.run.fight = null; }
@@ -525,7 +580,7 @@ function chooseEvent(run, idx) {
 function eventOutcome(run, out) {
   const res = { lines: [], pending: null };
   if (out.gamble) {
-    const won = rand(run.r.misc) < out.gamble[0];
+    const won = rand(run.r.misc) < (out.odds?.[run.hero] ?? out.gamble[0]);
     res.lines.push(won ? 'Luck is with you!' : 'Not your night.');
     const sub = eventOutcome(run, out.gamble[won ? 1 : 2]);
     return { lines: [...res.lines, ...sub.lines], pending: sub.pending };
@@ -543,15 +598,15 @@ function eventOutcome(run, out) {
     if (ups.length) { const i = pick(run.r.misc, ups); run.deck[i].up = true; res.lines.push(`${CARDS[run.deck[i].id].name} was upgraded.`); }
   }
   if (out.addCard) { run.deck.push({ id: out.addCard, up: false }); res.lines.push(`${CARDS[out.addCard].name} joined your deck.`); }
-  if (out.nextFight) { run.nextFight = { ...out.nextFight }; res.lines.push('The jumbies will be busy counting.'); }
+  if (out.nextFight) { run.nextFight = { ...out.nextFight }; res.lines.push(out.nextFight.might ? 'The jumbies will be angry.' : 'The jumbies will be busy counting.'); }
   if (out.remove) res.pending = 'remove';
   if (out.rareCard) { run.pickRare = cardOffer(run, 'boss'); res.pending = 'pickRare'; }
   if (!res.lines.length && !res.pending) res.lines.push('You walk on.');
   return res;
 }
 
-// After a chapter's boss: midnight, and on to the next chapter with a full heal. After the last one: dawn. Walk another
-// night from Chapter 1 (harder, full heal, the score multiplier rises) or go home.
+// After a chapter's boss: on to the next chapter (midnight, then two o'clock) with a full heal. After the last one:
+// dawn. Walk another night from Chapter 1 (harder, full heal, the score multiplier rises) or go home.
 function nextAct(run) {
   run.act = (run.act ?? 1) + 1;
   run.hp = run.maxHp;

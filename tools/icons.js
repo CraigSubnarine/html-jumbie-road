@@ -17,6 +17,8 @@ const PICK = {
   hat: 'sombrero', bolt: 'skull-bolt',
   // Chapter 2
   feather: 'feather-necklace',
+  // Chapter 3
+  rice: 'bowl-of-rice',
 };
 
 const authors = new Set(), out = {};

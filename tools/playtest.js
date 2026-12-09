@@ -181,32 +181,34 @@ async function phone(browser) {
   await tap('#deckScreen [data-action=closeDeck]');
   check('phone: closing the deck goes back to the fight', (await view()) === 'fight');
 
-  // A whole run to dawn: Chapter 1, midnight, then Chapter 2, through every kind of room.
-  const seenViews = new Set(), shots = new Set(['fight']);
-  let ch2 = null;
-  for (let n = 0; n < 6000 && (await view()) !== 'dawn'; n++) {
+  // A whole run to dawn: Chapter 1, midnight, Chapter 2, two o'clock, then Chapter 3, through every kind of room.
+  const seenViews = new Set(), shots = new Set(['fight']), chapters = {}, arrivals = [];
+  for (let n = 0; n < 9000 && (await view()) !== 'dawn'; n++) {
     await idle();
-    const v = await view(), act2 = await page.evaluate(() => jr.run?.act === 2);
+    const v = await view(), ch = await page.evaluate(() => jr.run?.act ?? 1);
     if (v === 'over') break;
     if (!shots.has(v) && v !== 'map') { shots.add(v); await shot(`phone-05-${v}.png`); }
-    if (v === 'map' && act2 && !shots.has('map2')) {
-      shots.add('map2');
-      ch2 = await page.evaluate(() => ({ title: document.querySelector('.maphead h2')?.textContent, sky: document.getElementById('sky').className, rest: roomName('rest'), boss: jr.run.boss }));
-      await shot('phone-06b-map2.png');
+    if (v === 'midnight' && !arrivals.includes(ch)) { arrivals.push(ch); arrivals.push(await page.evaluate(() => document.querySelector('#stage h2')?.textContent)); }
+    if (v === 'map' && ch > 1 && !chapters[ch]) {
+      chapters[ch] = await page.evaluate(() => ({ title: document.querySelector('.maphead h2')?.textContent, sky: document.getElementById('sky').className, rest: roomName('rest'), boss: jr.run.boss }));
+      await shot(`phone-06b-map${ch}.png`);
     }
     const boss = v === 'fight' && (await page.evaluate(() => jr.C?.kind === 'boss' && `boss${jr.run.act}`));
     if (boss && !shots.has(boss)) { shots.add(boss); await idle(); await shot(`phone-06-${boss}.png`); }
     await act(T, seenViews, { god: true });
   }
   const end = await view();
-  check('phone: a whole run reaches dawn after both chapters', end === 'dawn', `ended on ${end}`);
-  check('phone: between the chapters, midnight', seenViews.has('midnight'));
+  const [ch2, ch3] = [chapters[2], chapters[3]];
+  check('phone: a whole run reaches dawn after all three chapters', end === 'dawn', `ended on ${end}`);
+  check("phone: between the chapters, midnight and then two o'clock", arrivals.join() === "1,Midnight,2,Two o'clock", arrivals.join());
   check("phone: Chapter 2 has its own map, sky, rest stop and boss", ch2?.title === 'The High Woods and the River' && ch2.sky === 'act2' && ch2.rest === "Cousin Dolly's Hut" && ['massa', 'lusca'].includes(ch2.boss), JSON.stringify(ch2));
+  check("phone: Chapter 3 is the Great House, with its own sky, rest stop and boss", ch3?.title === 'The Great House' && ch3.sky === 'act3' && ch3.rest === 'The Estate Kitchen' && ['bookman', 'dutchman'].includes(ch3.boss), JSON.stringify(ch3));
   const rooms = ['reward', 'event', 'shop', 'rest', 'chest'].filter(r => !seenViews.has(r));
   check('phone: the run visited a reward, an event, the shop, a rest and the treasure', !rooms.length, `missed ${rooms.join(', ')}`);
-  check('phone: beating both bosses counts on the run (score and stats)', await page.evaluate(() => jr.run.stats.bosses === 2 && jr.run.score > 800));
+  check('phone: beating all three bosses counts on the run (score and stats)', await page.evaluate(() => jr.run.stats.bosses === 3 && jr.run.score > 1200));
   check("phone: beating Chapter 1's boss unlocks the Midnight Robber", await page.evaluate(() => JSON.parse(localStorage.getItem('jr-told')).some(k => k === 'soucouyantBeaten' || k === 'horseBeaten')));
-  check('phone: dawn says the next chapter is coming', /The Great House/.test(await page.evaluate(() => document.querySelector('.soon')?.textContent)));
+  const dawn = await page.evaluate(() => ({ soon: document.querySelector('.soon')?.textContent, ending: document.querySelector('#stage i')?.textContent === heroOf(jr.run).ending }));
+  check("phone: dawn tells the hero's ending, and that Chapter 4 is coming", /Chapter 4/.test(dawn.soon) && dawn.ending, JSON.stringify(dawn));
   await shot('phone-07-dawn.png');
   await tap('[data-action=nextNight]');
   const n2 = await page.evaluate(() => ({ night: jr.run.night, act: jr.run.act, hp: jr.run.hp === jr.run.maxHp, where: document.getElementById('where').textContent }));

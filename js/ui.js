@@ -300,7 +300,7 @@ function render() {
   $('stage').innerHTML = VIEWS[v](); // built from game data only (never player input)
   if (v === 'fight') { fitField(); fitHand(); fightTip(); } else placeTip(null);
   if (v === 'dawn' && !run.toldDawn) { run.toldDawn = true; story('dawn'); }
-  if (v === 'midnight' && !run.toldMidnight) { run.toldMidnight = true; story('midnight'); }
+  if (v === 'midnight' && !run.toldMidnight) { run.toldMidnight = true; story(ACTS[run.act ?? 1].scene); } // the next chapter's own scene
   if (v === 'map') drawMap();
   else $('stage').querySelector('.scroll')?.scrollTo(0, 0);
   if (v !== 'fight') saveRun(); // the run saves at every step outside a fight
@@ -321,7 +321,7 @@ function view() {
 function renderHud() {
   const hp = C ? C.p.hp : run.hp, max = C ? C.p.maxHp : run.maxHp;
   $('hpStat').innerHTML = `${ICON.heart}<span>${hp}/${max}</span>`;
-  $('goldStat').innerHTML = `${ICON.gold}<span>${run.gold}</span>`;
+  $('goldStat').innerHTML = `${ICON.gold}<span>${run.gold - (C?.lost ?? 0)}</span>`; // gold the jumbies hold is gone till you take it back
   const A = actOf(run);
   $('where').innerHTML = `<b>Night ${run.night} · Ch ${run.act ?? 1}${run.daily ? ' · Daily' : ''}</b><br>${run.floor ? `Floor ${run.floor}/${A.floors + 1}` : A.time} · ${run.score.toLocaleString()} pts`;
   $('deckBtn').innerHTML = `${ICON.deck}<span>${run.deck.length}</span>`;
@@ -332,7 +332,7 @@ function renderHud() {
 
 const VIEWS = {
   map: () => `<div class="view"><div class="maphead"><h2>${actOf(run).name}</h2>
-      <p>${run.pos == null ? `${(run.act ?? 1) > 1 ? 'Midnight.' : 'Night falls.'} Pick where to start, at the bottom.` : 'Pick your next step.'} <b>${roomName('boss')}</b> waits at the top.</p>
+      <p>${run.pos == null ? `${actOf(run).start} Pick where to start, at the bottom.` : 'Pick your next step.'} <b>${roomName('boss')}</b> waits at the top.</p>
       <div class="legend">${['fight', 'elite', 'event', 'rest', 'shop', 'chest'].map(k => `<span class="${k}">${ICON[k]}${roomName(k)}</span>`).join('')}</div></div>
     <div id="mapScroll"><div id="mapInner"></div></div></div>`,
 
@@ -346,7 +346,8 @@ const VIEWS = {
         <button class="pile used ${C.discard.length ? '' : 'empty'}" data-pile="discard" aria-label="Discard pile: ${C.discard.length} cards"><i></i><b>${C.discard.length}</b></button>
         <button id="endTurn" class="primary" data-action="end" ${C.phase !== 'player' ? 'disabled' : ''}>${C.phase === 'player' ? 'End turn' : 'Jumbies…'}</button>
       </div>
-      <div id="hand">${C.hand.map((h, i) => cardHtml(h, { attr: `data-hand="${i}"`, off: !canPlay(C, i), sel: i === sel, C, cls: paysOut(C) && cardDef(h).type === 'attack' ? 'pay' : '' })).join('')}</div></div>`;
+      <div id="hand">${C.hand.map((h, i) => cardHtml(h, { attr: `data-hand="${i}"`, off: !canPlay(C, i), sel: i === sel, C,
+        cls: [paysOut(C) && cardDef(h).type === 'attack' ? 'pay' : '', C.written.includes(h.id) ? 'written' : '', h.jinx ? 'jinx' : ''].join(' ') })).join('')}</div></div>`;
   },
 
   reward: () => {
@@ -354,7 +355,7 @@ const VIEWS = {
     const charm = rw?.charm && CHARMS[rw.charm];
     return `<div class="view scroll">
       <h2>${!rw ? 'Old knowledge' : rw.kind === 'boss' ? `The ${ENEMIES[bossOf(run)].name} falls!` : 'Victory!'}</h2>
-      ${rw ? `<p class="gain">${ICON.gold} +${rw.gold} gold</p>` : '<p>The roots whisper. Learn one of these:</p>'}
+      ${rw ? `<p class="gain">${ICON.gold} ${rw.gold < 0 ? '' : '+'}${rw.gold} gold</p>${rw.lost ? `<p>The imps got away with ${rw.lost} of your gold.</p>` : ''}` : '<p>The roots whisper. Learn one of these:</p>'}
       ${charm ? `<p class="gain">${pic(charm.icon)} ${charm.name}: ${chips(charm.text)}</p>` : ''}
       ${rw ? '<p>Add a card to your deck:</p>' : ''}
       <div class="cards">${ids.map(id => cardHtml({ id, up: false }, { attr: `data-take="${id}"`, cls: 'big' })).join('')}</div>
@@ -408,18 +409,19 @@ const VIEWS = {
       <button class="primary" data-action="chestOk">Continue</button></div>`;
   },
 
-  // Between chapters: the next one starts at midnight, with a full heal.
-  midnight: () => `<div class="view scroll"><div class="pic">${ART[heroOf(run).art]}</div><h2>Midnight</h2>
-    <p>The church bell strikes twelve. ${actOf(run).name} is behind you. Next: <b>${ACTS[run.act ?? 1].name}</b>.</p>
+  // Between chapters (the view is still called midnight): the next one starts later in the night, with a full heal.
+  midnight: () => `<div class="view scroll"><div class="pic">${ART[heroOf(run).art]}</div><h2>${ACTS[run.act ?? 1].arrive.title}</h2>
+    <p>${ACTS[run.act ?? 1].arrive.text} ${actOf(run).name} is behind you. Next: <b>${ACTS[run.act ?? 1].name}</b>.</p>
     <p class="gain">${ICON.heart} Full heal</p>
     <div class="stack"><button class="opt primary" data-action="nextAct"><b>Walk on</b><span style="color:#5a3a10">Chapter ${(run.act ?? 1) + 1}. The jumbies here are stronger.</span></button></div></div>`,
 
   dawn: () => `<div class="view scroll"><div class="pic">${ART[heroOf(run).art]}</div><h2>J'ouvert morning!</h2>
-    <p>The sun comes up and the jumbies flee back into the bush. You made it through night ${run.night}.</p>
+    <p>The Book is shut, the sun comes up and the jumbies flee back into the bush. You made it through night ${run.night}.</p>
+    <p><i>${heroOf(run).ending}</i></p>
     <p class="gain">Score ${run.score.toLocaleString()}</p>
     <div class="stack"><button class="opt primary" data-action="nextNight"><b>Walk another night</b><span style="color:#5a3a10">Full heal. Jumbies are 20% stronger, and every point is worth more.</span></button>
       <button class="opt" data-action="home"><b>Go home</b><span>End the run here and post your score</span></button></div>
-    <p class="soon">Next chapter: <b>The Great House</b>. Coming soon.</p></div>`,
+    <p class="soon">The Devil is still in the silk cotton tree. <b>Chapter 4</b> is coming.</p></div>`,
 };
 
 function unitHtml(u, aiming = false, aimed = false) {
@@ -427,7 +429,9 @@ function unitHtml(u, aiming = false, aimed = false) {
   const cls = ['unit', p ? 'hero' : '', d?.elite ? 'elite' : '', d?.boss ? 'boss' : '', d?.flat ? 'flat' : '', u.dead ? 'dead' : '', aiming && !u.dead && !p ? 'target' : '', aimed ? 'aim' : ''].join(' ');
   const sts = STS.filter(([k]) => u.st[k] > 0).map(([k, icon]) => `<span class="st ${k}">${ICON[icon]}${u.st[k]}</span>`).join('')
     + (p ? Object.entries(u.powers).map(([k, n]) => `<span class="st pow">${ICON[POWERS[k].icon] ?? PIC[POWERS[k].icon]}${n}</span>`).join('')
-      : u.held?.length ? `<span class="st held">${ICON.deck}${u.held.length}</span>` : ''); // a grabbing hand shows how many of your cards it holds
+      : (u.held?.length ? `<span class="st held">${ICON.deck}${u.held.length}</span>` : '') // a grabbing hand shows how many of your cards it holds
+        + (u.stolen ? `<span class="st gold">${ICON.gold}${u.stolen}</span>` : '') // the gold it took from you
+        + (ENEMIES[u.key].tear && C.written.length ? `<span class="st held">${pic('scroll')}${C.written.length}</span>` : '')); // pages in the Book
   const H = heroOf(run);
   return `<button class="${cls} ${p && paysOut(C) ? 'pay' : ''}" id="u-${p ? 'p' : u.i}" data-unit="${p ? 'p' : u.i}" aria-label="${p ? H.name : u.name}">
     ${p ? '<div class="intent you">YOU</div>' : intentHtml(u)}
@@ -441,7 +445,7 @@ function intentHtml(e) {
   if (!i) return '<div class="intent ghost"></div>';
   return `<div class="intent">${i.dmg != null ? `<span class="atk">${ICON.attack}${i.dmg}${i.hits > 1 ? `×${i.hits}` : ''}</span>` : ''}${i.guard ? `<span class="def">${ICON.guard}</span>` : ''}`
     + `${i.buff ? `<span class="buf">${ICON.buff}</span>` : ''}${i.heal ? `<span class="buf">${ICON.heal}</span>` : ''}${i.debuff ? `<span class="dbf">${ICON.debuff}</span>` : ''}`
-    + `${i.burnBoss ? `<span class="atk">${ICON.fire}</span>` : ''}</div>`;
+    + `${i.burnBoss ? `<span class="atk">${ICON.fire}</span>` : ''}${i.count ? `<span class="def">${pic('rice')}</span>` : ''}</div>`;
 }
 // What a jumbie is about to do, in words (tap it to read this).
 function intentWords(e) {
@@ -458,6 +462,11 @@ function intentWords(e) {
     if (o.grab) out.push(`Grabs ${o.grab} of your cards`);
     if (o.pull) out.push(`Pulls ${o.pull} of your cards into the river`);
     if (o.capsize) out.push(`If it hits you, you draw ${o.capsize} fewer next turn`);
+    if (o.steal) out.push(`Snatches up to ${o.steal} of your gold`);
+    if (o.ledger) out.push(`Takes up to ${o.ledger} of your gold as Guard`);
+    if (o.jinx) out.push(`Bad Luck on ${o.jinx} card${o.jinx > 1 ? 's' : ''} in your next hand`);
+    if (o.write) out.push("Writes one of your cards in the Book: it can't be played");
+    if (o.flee) out.push(e.stolen ? `Runs off with ${e.stolen} gold` : 'Runs off');
   }
   const note = mv.note ?? ENEMIES[e.key].note;
   if (note) out.push(note);
@@ -470,12 +479,14 @@ function unitTip(u) {
   return `<b>${p ? heroOf(run).name : u.name}</b>${p ? ` · ${u.hp}/${u.maxHp} HP` : ''} ${chips(has)}`
     + (p && paysOut(C) ? '<br><b>Ready to pay out:</b> your next attack deals double.' : '')
     + (p ? Object.entries(u.powers).map(([k, n]) => `<br><b>${POWERS[k].name}:</b> ${chips(POWERS[k].text(n))}`).join('')
-      : `<br>Next: <b>${moveOf(u).name}</b> · ${chips(next)}${u.held?.length ? `<br>Holding: <b>${u.held.map(c => CARDS[c.id].name).join(', ')}</b>` : ''}`)
+      : `<br>Next: <b>${moveOf(u).name}</b> · ${chips(next)}${u.held?.length ? `<br>Holding: <b>${u.held.map(c => CARDS[c.id].name).join(', ')}</b>` : ''}`
+        + (u.stolen ? `<br>Holding <b>${u.stolen} of your gold</b>.` : '')
+        + (ENEMIES[u.key].tear && C.written.length ? `<br>In the Book: <b>${C.written.map(id => CARDS[id].name).join(', ')}</b>. ${Math.max(0, ENEMIES[u.key].tear - C.pageDmg)} more damage this turn tears a page out.` : ''))
     + kwHtml(`${has} ${next}`);
 }
 function cardTip() {
   const c = C.hand[sel], d = cardDef(c);
-  const why = d.unplayable ? "Can't be played." : d.cost > C.p.beats ? 'Not enough Beats.'
+  const why = d.unplayable ? "Can't be played." : C.written.includes(c.id) ? 'Written in the Book: tear the page out first.' : d.cost > C.p.beats ? `Not enough Beats.${c.jinx ? ' Bad Luck: it costs 1 more this turn.' : ''}`
     : needsTarget(c) && alive(C).length > 1 ? 'Tap a jumbie to play it.' : 'Tap again to play it.';
   return `<span class="why">${why}</span>${kwHtml(cardText(c, C))}`;
 }
@@ -615,6 +626,13 @@ function flushLog() {
     else if (L.t === 'release') pop(el, L.n > 1 ? `${L.n} cards back!` : 'Card back!', 'heal', k + 1);
     else if (L.t === 'capsize') { banner('Capsized!'); pop(unitEl('p'), `${L.n} fewer cards next turn`, 'st', 1); later(() => { nudge(); buzz(60); }); }
     else if (L.t === 'turn') { banner('Ti Bolom turns on them!'); sfx.rhythm(); }
+    else if (L.t === 'steal') { pop(el, `Snatched ${L.gold} gold!`, 'st gold', k); later(sfx.status); }
+    else if (L.t === 'flee') { pop(el, L.gold ? `Ran off with ${L.gold} gold!` : 'Ran off!', 'st gold', k); later(() => ghostOut(el)); }
+    else if (L.t === 'rise') { banner('It gets up again!'); later(() => { restart(el, 'hit'); sfx.status(); }); }
+    else if (L.t === 'count') { pop(el, 'Counting the rice...', 'st', k); }
+    else if (L.t === 'jinx') pop(unitEl('p'), 'Bad Luck!', 'st', k + 1);
+    else if (L.t === 'write') { banner(`Written: ${CARDS[L.card].name}`); later(sfx.status); }
+    else if (L.t === 'tear') { banner(`Page torn out: ${CARDS[L.card].name}!`); later(sfx.coin); buzz(40); }
   }
 }
 
@@ -632,6 +650,8 @@ function beginFight() {
   if (scene) C.log = C.log.filter(l => l.t !== 'taunt'); // the scene says it instead
   else hint('drag', 'Drag a card onto a jumbie to play it. Tap a card to read it first.');
   if (C.enemies.some(e => ENEMIES[e.key].turncoat)) hint('bolom', 'Ti Bolom serves whoever moves first. Play a Skill as your first card and it turns on the other jumbies.');
+  if (C.enemies.some(e => e.key === 'imp')) hint('imp', 'Imps snatch your gold and run off with it. Kill one before it leaves and you get the gold back.');
+  if (C.enemies.some(e => ENEMIES[e.key].rises)) hint('rises', 'Graveyard duppies get up once more, unless they are Salted when they fall.');
   render();
   deal();
   flushLog();
@@ -729,7 +749,7 @@ async function fightOver(myC) {
     }
     fightWon(myC);
     C = null;
-    if (boss) run[lastAct(run) ? 'dawn' : 'midnight'] = true; // after Chapter 1's boss, on to Chapter 2 at midnight
+    if (boss) run[lastAct(run) ? 'dawn' : 'midnight'] = true; // on to the next chapter, or dawn after the last one
     sfx.win();
     if (run.reward.gold) setTimeout(sfx.coin, 450);
     busy = false;

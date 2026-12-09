@@ -151,7 +151,7 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   const ev1 = [...run.bags.events.all];
   run.hp = 5; const map1 = JSON.stringify(run.map);
   nextAct(run);
-  check('after Chapter 1: Chapter 2, a new map, its own boss, and a full heal', run.act === 2 && ACTS[1].bosses.includes(run.boss) && JSON.stringify(run.map) !== map1 && run.hp === run.maxHp && lastAct(run));
+  check('after Chapter 1: Chapter 2, a new map, its own boss, and a full heal', run.act === 2 && ACTS[1].bosses.includes(run.boss) && JSON.stringify(run.map) !== map1 && run.hp === run.maxHp && !lastAct(run));
   const ev2 = run.bags.events.all;
   check('each chapter has its own folk tales (Anansi turns up in both)', ev2.includes('guava') && !ev2.includes('wake') && !ev1.includes('guava') && ev1.includes('anansi') && ev2.includes('anansi'), ev2.join(','));
   enterNode(run, choices(run)[0].id);
@@ -289,6 +289,93 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check('rares show up now and then (3% plus the creeping bonus)', rares > 0.03 && rares < 0.15, rares.toFixed(3));
 }
 
+// --- Chapter 3: the Great House ---
+{
+  const run = newRun('CH3'); nextAct(run); run.hp = 3; nextAct(run);
+  check('after Chapter 2: Chapter 3, the Great House, its own boss, a full heal, and the last chapter', run.act === 3 && ACTS[2].bosses.includes(run.boss) && lastAct(run) && run.hp === run.maxHp && actOf(run).name === 'The Great House');
+  check("Chapter 3 has its own folk tales (and Anansi)", run.bags.events.all.includes('pierrot') && run.bags.events.all.includes('anansi') && !run.bags.events.all.includes('guava'), run.bags.events.all.join(','));
+  enterNode(run, choices(run)[0].id);
+  check("Chapter 3's first fights come from its own jumbies", run.fight.enemies.every(k => ACTS[2].early.flat().includes(k)), run.fight.enemies.join('+'));
+  const seen3 = new Set();
+  for (let s = 0; s < 40; s++) { const r = newRun('C' + s); nextAct(r); nextAct(r); seen3.add(r.boss); }
+  check('runs meet both Chapter 3 bosses', seen3.size === ACTS[2].bosses.length, [...seen3].join(','));
+
+  const I = fightWith(['imp', 'imp']), [i1, i2] = I.enemies;
+  I.run.gold = 50; I.p.hp = 999;
+  enemyTurn(I);
+  check('imps snatch your gold', I.lost === 24 && i1.stolen === 12, `${I.lost}`);
+  hurt(I, i1, 999);
+  check('kill an imp and the gold it took comes back', I.lost === 12 && !i1.stolen);
+  enemyTurn(I); enemyTurn(I); enemyTurn(I); // the other one: jab, snatch, run off
+  check('an imp that runs off keeps its gold, and with no jumbie left the fight is over', i2.fled && I.over === 'win' && I.lost === 24, `${I.lost} ${I.over}`);
+  const g0 = I.run.gold, rw = fightWon(I);
+  check('the gold it ran off with comes off the reward', rw.lost === 24 && rw.gold < 0 && I.run.gold === g0 + rw.gold, `${rw.gold}`);
+  const P = fightWith(['imp']); P.run.gold = 5; enemyTurn(P);
+  check("an imp can't take more gold than you have", P.lost === 5);
+
+  const G = fightWith(['graveDuppy']), gd = G.enemies[0];
+  hurt(G, gd, 999);
+  check('a graveyard duppy gets up once more, at half health', !gd.dead && gd.hp === Math.round(gd.maxHp / 2) && !G.over);
+  hurt(G, gd, 999);
+  check('the second time it stays down', gd.dead && G.over === 'win');
+  const G2 = fightWith(['graveDuppy']), gs = G2.enemies[0];
+  gs.st.salted = 1; hurt(G2, gs, 999);
+  check('Salted when it falls, it stays down the first time', gs.dead && G2.over === 'win');
+
+  const O = fightWith(['oleHigue']), oh = O.enemies[0];
+  check('Ole Higue puts 2 handfuls of rice in your draw pile', [...O.draw, ...O.hand].filter(c => c.id === 'rice').length === 2);
+  hand(O, ['rice']); O.p.beats = 3; oh.intent = 'blaze';
+  const hp0 = O.p.hp; playCard(O, 0);
+  check('throw rice: she gets Might 2 and counts instead of her next move', oh.st.might === 2 && intentOf(O, oh).count && O.faded.some(c => c.id === 'rice'));
+  enemyTurn(O);
+  check('so her Blaze Down never lands, and next turn she is back', O.p.hp === hp0 && !oh.counting && moveOf(oh).name !== 'Counting the rice', `${hp0} -> ${O.p.hp}`);
+
+  const D = fightWith(['dragon', 'chainImp', 'chainImp']), [dr, c1] = D.enemies;
+  hurt(D, c1, 999);
+  check('kill an imp holding the chain and the Dragon lunges harder (Might 3)', dr.st.might === 3 && !D.over);
+  hurt(D, dr, 999);
+  check('beating the Dragon wins, and the other imp lets go', D.over === 'win' && D.enemies.every(e => e.dead));
+
+  const B = fightWith(['bookman']), bk = B.enemies[0];
+  B.p.hp = 999;
+  enemyTurn(B);
+  const w = B.written[0];
+  check('the Bookman writes one of your cards in the Book', B.written.length === 1 && !!CARDS[w], w);
+  hand(B, [w]); B.p.beats = 3;
+  check('no copy of a written card can be played', !canPlay(B, 0));
+  hurt(B, bk, 10);
+  check('10 damage in a turn is not enough to tear the page out', B.written.length === 1);
+  hurt(B, bk, 6);
+  check('15 in one turn tears the page out, and the card can be played again', !B.written.length && canPlay(B, 0));
+  hurt(B, bk, 20); enemyTurn(B);
+  check('damage dealt with nothing written does not carry over to later pages', B.pageDmg === 0);
+
+  const U = fightWith(['dutchman']), du = U.enemies[0];
+  U.run.gold = 30; U.p.hp = 999;
+  enemyTurn(U);
+  check('the Dutchman takes your gold into his ledger as Guard', U.lost === 20 && du.guard === 26, `${U.lost} ${du.guard}`);
+  enemyTurn(U); enemyTurn(U);
+  const J = U.hand.filter(c => c.jinx);
+  check('Bad Luck: 2 cards in your next hand cost 1 more', J.length === 2 && cardDef(J[0]).cost === cardDef({ ...J[0], jinx: 0 }).cost + 1);
+  endTurn(U);
+  check('Bad Luck lasts only that turn', J.every(c => !c.jinx));
+  hurt(U, du, 9999);
+  check('beat him and every coin he took comes back', U.over === 'win' && U.lost === 0);
+}
+
+// --- Content: every art, Folklore page and speaker that content names exists ---
+{
+  const arts = [...Object.values(ENEMIES).flatMap(d => [d.art, d.phase2?.art]), ...Object.values(EVENTS).map(e => e.art), ...Object.values(FOLKLORE).map(f => f.art)].filter(Boolean);
+  const pages = [...Object.entries(ENEMIES).map(([k, d]) => d.page ?? k), ...Object.values(EVENTS).flatMap(e => e.pages ?? [])];
+  const said = [...Object.values(STORY).flatMap(sc => Object.values(sc).flat()).map(l => l[0]), ...Object.values(EVENTS).map(e => e.talk?.[0]).filter(Boolean)];
+  const fights = ACTS.flatMap(A => [...A.early, ...A.normal, ...A.elites, A.bosses]).flat();
+  check('every jumbie, folk tale and Folklore page has its picture', arts.every(a => ART[a]), arts.filter(a => !ART[a]).join(' '));
+  check('every jumbie and folk tale has its Folklore page', pages.every(k => FOLKLORE[k]), pages.filter(k => !FOLKLORE[k]).join(' '));
+  check('everyone who talks has a name', said.every(k => k === 'you' || PEOPLE[k]), said.filter(k => k !== 'you' && !PEOPLE[k]).join(' '));
+  check('every jumbie in a chapter exists', fights.every(k => ENEMIES[k]), fights.filter(k => !ENEMIES[k]).join(' '));
+  check('every chapter after the first has its arrival screen and scene', ACTS.slice(1).every(A => A.arrive && STORY[A.scene] && A.start));
+}
+
 // --- Balance: a simple bot plays whole runs ---
 function botTurn(C) {
   for (let k = 0; k < 20 && !C.over && C.phase === 'player'; k++) {
@@ -327,7 +414,7 @@ function botTurn(C) {
 const RANK = { rare: 3, uncommon: 2, common: 1 };
 function botRun(seed, hero = 'moko') {
   const run = newRun(seed, { hero }), hpLost = { fight: [], elite: [], boss: [] }, basic = HEROES[hero].deck[0];
-  let ch1 = false;
+  let cleared = 0; // chapters finished
   const faced = []; // [boss, beaten]
   for (let step = 0; step < 200; step++) {
     const pref = n => ({ chest: 0, boss: 0, rest: run.hp < run.maxHp * 0.6 ? 0 : 4, elite: run.hp > run.maxHp * 0.7 ? 1 : 6, fight: 2, event: 2, shop: run.gold >= 120 ? 1 : 5 }[n.type]);
@@ -337,12 +424,12 @@ function botRun(seed, hero = 'moko') {
       const C = startFight(run), hp0 = run.hp;
       for (let t = 0; t < 60 && !C.over; t++) botTurn(C);
       if (type === 'boss') faced.push([run.boss, C.over === 'win']);
-      if (C.over !== 'win') return { won: false, ch1, faced, act: run.act, floor: run.floor, by: run.fight.enemies.join('+'), hpLost };
+      if (C.over !== 'win') return { won: false, cleared, faced, act: run.act, floor: run.floor, by: run.fight.enemies.join('+'), hpLost };
       hpLost[type].push(hp0 - C.p.hp);
       const rw = fightWon(C);
       takeCard(run, [...rw.cards].sort((a, b) => RANK[CARDS[b].rarity] - RANK[CARDS[a].rarity])[0]);
-      if (type === 'boss' && lastAct(run)) return { won: true, ch1, faced, hp: run.hp, hpLost, score: run.score };
-      if (type === 'boss') { ch1 = true; nextAct(run); }
+      if (type === 'boss' && ++cleared && lastAct(run)) return { won: true, cleared, faced, hp: run.hp, hpLost, score: run.score };
+      if (type === 'boss') nextAct(run);
     } else if (type === 'rest') {
       if (run.hp < run.maxHp * 0.7) rest(run); else { const i = run.deck.findIndex(c => canUpgrade(c) && CARDS[c.id].rarity !== 'starter'); upgradeCard(run, i >= 0 ? i : run.deck.findIndex(canUpgrade)); }
     } else if (type === 'shop') {
@@ -355,28 +442,30 @@ function botRun(seed, hero = 'moko') {
       if (res?.pending === 'pickRare') takeCard(run, run.pickRare[0]);
     }
   }
-  return { won: false, ch1, floor: run.floor, by: 'lost on the map' };
+  return { won: false, cleared, floor: run.floor, by: 'lost on the map' };
 }
-// A typed seed replays the whole run: the same choices give the same result, through both chapters.
+// A typed seed replays the whole run: the same choices give the same result, through every chapter.
 for (const hero of Object.keys(HEROES)) for (const seed of ['K3J9X2QA', 'BOT7'])
   check(`whole run replays from seed ${seed} (${hero})`, JSON.stringify(botRun(seed, hero)) === JSON.stringify(botRun(seed, hero)));
 
 for (const hero of Object.keys(HEROES)) {
   const N = Number(process.argv[2]) || 400, results = [];
   for (let s = 0; s < N; s++) results.push(botRun('BOT' + s, hero));
-  const wins = results.filter(r => r.won), rate = wins.length / N, rate1 = results.filter(r => r.ch1).length / N;
+  const reached = n => results.filter(r => r.cleared >= n).length / N, [rate1, rate2, rate] = [1, 2, 3].map(reached);
   const deaths = {};
   for (const r of results) if (!r.won) deaths[r.by] = (deaths[r.by] ?? 0) + 1;
   const avg = a => (a.length ? (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) : '-');
   const lost = k => avg(results.flatMap(r => r.hpLost?.[k] ?? []));
-  console.log(`\n${HEROES[hero].name} bot over ${N} runs: finished Chapter 1 ${(rate1 * 100).toFixed(0)}%, Chapter 2 ${(rate * 100).toFixed(0)}% (${(rate / rate1 * 100).toFixed(0)}% of those who got there). HP lost per fight ${lost('fight')}, per elite ${lost('elite')}, boss ${lost('boss')}.`);
+  const pc = x => `${(x * 100).toFixed(0)}%`;
+  console.log(`\n${HEROES[hero].name} bot over ${N} runs: finished Chapter 1 ${pc(rate1)}, Chapter 2 ${pc(rate2)} (${pc(rate2 / rate1)} of those who got there), Chapter 3 ${pc(rate)} (${pc(rate / rate2)}). HP lost per fight ${lost('fight')}, per elite ${lost('elite')}, boss ${lost('boss')}.`);
   const bossLine = Object.entries(results.flatMap(r => r.faced ?? []).reduce((a, [k, w]) => ({ ...a, [k]: [(a[k]?.[0] ?? 0) + w, (a[k]?.[1] ?? 0) + 1] }), {}));
   console.log('Bosses beaten:', bossLine.map(([k, [w, n]]) => `${k} ${w}/${n} (${Math.round((100 * w) / n)}%)`).join(', '));
   console.log('Deaths by fight:', Object.entries(deaths).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', '));
   console.log('Deaths by floor:', Object.entries(results.filter(r => !r.won).reduce((a, r) => ({ ...a, [`${r.act}-${r.floor}`]: (a[`${r.act}-${r.floor}`] ?? 0) + 1 }), {})).map(([k, v]) => `${k}:${v}`).join(' '));
   // A plain greedy bot is a weak player. It should finish each chapter sometimes, not always: a human who plans does better.
   check(`balance: the greedy ${HEROES[hero].name} bot finishes Chapter 1 in 25% to 65% of runs`, rate1 >= 0.25 && rate1 <= 0.65, `${(rate1 * 100).toFixed(0)}%`);
-  check(`balance: and Chapter 2 in 40% to 80% of the runs that get there`, rate / rate1 >= 0.4 && rate / rate1 <= 0.8, `${(rate / rate1 * 100).toFixed(0)}%`);
+  check(`balance: and Chapter 2 in 40% to 80% of the runs that get there`, rate2 / rate1 >= 0.4 && rate2 / rate1 <= 0.8, pc(rate2 / rate1));
+  check(`balance: and Chapter 3 in 40% to 80% of the runs that get there`, rate / rate2 >= 0.4 && rate / rate2 <= 0.8, pc(rate / rate2));
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall ok');

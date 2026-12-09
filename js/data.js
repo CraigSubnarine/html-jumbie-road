@@ -23,6 +23,7 @@ const HEROES = {
 //   dmgGuard                     deal damage equal to your Guard
 //   dmgBoast: n                  deal n for each Boast you have
 //   power: [key, n]              a lasting effect for this fight (POWERS below)
+//   count                        the target skips its next move to count rice (Ole Higue's fight)
 // `rhythm` ops run too when this is the 3rd (or later) card you play this turn. `up` overrides fields when upgraded.
 // `hero`: only that hero is offered it (no `hero`: everyone).
 const CARDS = {
@@ -86,6 +87,7 @@ const CARDS = {
   riverCurse:{ name: "River's Grudge", rarity: 'curse', type: 'curse', cost: null, icon: 'wave', unplayable: true, text: 'Unplayable\nStays in your deck' },
   called:    { name: 'Called', rarity: 'status', type: 'curse', cost: null, icon: 'tale', unplayable: true, text: 'Unplayable\nGone after the fight' },
   badLuck:   { name: 'Bad Luck', rarity: 'curse', type: 'curse', cost: null, icon: 'eye', unplayable: true, text: 'Unplayable\nStays in your deck' },
+  rice:      { name: 'Throw Rice', rarity: 'status', type: 'skill', cost: 0, icon: 'rice', fade: true, ops: [{ count: 1 }], text: 'It skips a move\nMight +2\nFade' },
 };
 
 // Lasting effects from power cards. n = their strength (stacks if played twice).
@@ -136,12 +138,17 @@ const CHARMS = {
 // Enemy moves use the same ops, aimed at you: dmg (+hits), guard, might (for itself), salted / shaken / burn (on you),
 // heal (itself), addCard: [card, n] (into your draw pile), mend (heals the boss), burnBoss (Burn on the boss),
 // grab: n (takes cards from your draw pile and holds them till it dies), pull: n (takes them for the rest of the fight),
-// capsize: n (if any of this move's damage gets through your Guard, you draw n fewer next turn).
+// capsize: n (if any of this move's damage gets through your Guard, you draw n fewer next turn), steal: n (takes your
+// gold; kill it to get the gold back), flee (it leaves the fight with what it stole), ledger: n (takes your gold as
+// Guard), jinx: n (n random cards in your next hand cost 1 more), write (one of your cards goes in the Book: no copy of
+// it can be played until you deal the enemy `tear` damage in one turn).
 // Each enemy either cycles through `cycle` after its `first` move, or picks from `weights` (never the same move three
 // times in a row). Intents show before you act. A move's `ifSalted` is the move it does instead while Salted; `note`
 // (on the move or the enemy) is shown when you tap it. A `minion` doesn't need beating: it dies with its boss, and its
 // `onDie` statuses land on the boss. `with`: minions that start the fight beside it. `page`: its Folklore Book page,
 // if not its own. `turncoat: n`: play a Skill as your first card and it hits each other jumbie for n, then runs off.
+// `rises`: it gets up once more at half health, unless it's Salted when it falls. `gives: [card, n]`: cards it puts in
+// your draw pile when the fight starts.
 const ENEMIES = {
   douen: { name: 'Douen', art: 'douen', hp: [14, 18], weights: { scratch: 0.65, call: 0.35 },
     moves: { scratch: { name: 'Scratch', ops: [{ dmg: 6 }] }, call: { name: 'Calls Your Name', ops: [{ dmg: 3 }, { shaken: 1 }] } } },
@@ -165,7 +172,7 @@ const ENEMIES = {
       moves: { fireball: { name: 'Fireball', ops: [{ dmg: 11 }, { burn: 3 }] }, blaze: { name: 'Blaze', ops: [{ dmg: 4, hits: 3 }] }, suck: { name: 'Blood Suck', ops: [{ dmg: 9 }, { heal: 8 }] } } },
     taunts: ['Ah smell sweet blood on the road tonight...', 'Yuh salt cyah hold me! Watch me shed this skin!'] },
   // While it's Salted or torn up (beaten), she can't heal; tearing it up sets her on fire.
-  skin: { name: 'Her Skin', art: 'skin', hp: [20, 20], minion: true, flat: true, onDie: { burn: 10 }, cycle: ['creep'],
+  skin: { name: 'Her Skin', art: 'skin', hp: [20, 20], minion: true, flat: true, page: 'soucouyant', onDie: { burn: 10 }, cycle: ['creep'],
     moves: { creep: { name: 'Creep Back', ifSalted: 'shrivel', note: 'Salt it or tear it up to stop it.', ops: [{ mend: 6 }] },
       shrivel: { name: 'Shrivel', note: "Salted, it can't creep back, and she can't heal.", ops: [{ burnBoss: 3 }] } } },
   // Chapter 1's other boss. With the boy on its back it gallops; at half health he falls off and fights on foot.
@@ -211,12 +218,50 @@ const ENEMIES = {
     taunts: ['The blue hole deep, and it hungry.', 'Him of the Hands have plenty more hands!'] },
   tentacle: { name: 'Hand', art: 'tentacle', hp: [16, 16], minion: true, page: 'lusca', first: 'grab', cycle: ['squeeze', 'grab'], note: 'Cut the hand to get your card back.',
     moves: { grab: { name: 'Grab', ops: [{ grab: 1 }] }, squeeze: { name: 'Squeeze', ops: [{ dmg: 5 }] } } },
+
+  // Chapter 3: the Great House.
+  dutchy: { name: 'Dutchman Jumbie', art: 'dutchy', hp: [36, 40], page: 'dutchman', weights: { cane: 0.6, luck: 0.4 },
+    moves: { cane: { name: "Planter's Cane", ops: [{ dmg: 10 }] }, luck: { name: 'Bad Luck', note: 'A jinxed card costs 1 more Beat that turn.', ops: [{ dmg: 4 }, { jinx: 1 }] } } },
+  imp: { name: 'Imp', art: 'imp', hp: [18, 22], first: 'snatch', cycle: ['jab', 'snatch', 'flee'], note: 'Kill it before it runs off with your gold.',
+    moves: { snatch: { name: 'Snatch', ops: [{ steal: 12 }] }, jab: { name: 'Pitchfork Jab', ops: [{ dmg: 7 }] },
+      flee: { name: 'Run Off', note: 'It leaves the fight with the gold it took.', ops: [{ flee: true }] } } },
+  graveDuppy: { name: 'Graveyard Duppy', art: 'graveDuppy', hp: [24, 28], page: 'duppy', rises: true, weights: { claw: 0.6, moan: 0.4 },
+    note: 'It gets up once more, unless it is Salted when it falls.',
+    moves: { claw: { name: 'Grave Claw', ops: [{ dmg: 9 }] }, moan: { name: 'Moan', ops: [{ dmg: 4 }, { shaken: 1 }] } } },
+  // Ole Higue brings rice: throw a handful and she skips her next move to count it, but every count makes her angrier.
+  oleHigue: { name: 'Ole Higue', art: 'oleHigue', hp: [100, 106], elite: true, gives: ['rice', 2], first: 'flare', cycle: ['swoop', 'suck', 'blaze', 'flare'],
+    note: 'Throw rice and she must stop to count it. Every count makes her angrier.', taunts: ['Who leave the door open? Ole Higue thirsty tonight...'],
+    moves: { flare: { name: 'Flare Up', ops: [{ guard: 12 }, { might: 1 }] }, swoop: { name: 'Swoop', ops: [{ dmg: 7, hits: 2 }, { burn: 2 }] },
+      suck: { name: 'Blood Suck', ops: [{ dmg: 11 }, { heal: 8 }] }, blaze: { name: 'Blaze Down', ops: [{ dmg: 22 }] } } },
+  // The devil band's Dragon, held back on a chain by two Imps: kill one and it lunges harder.
+  dragon: { name: 'Dragon', art: 'dragon', hp: [98, 104], elite: true, first: 'roar', cycle: ['lunge', 'smoke', 'lunge', 'roar'], taunts: ['RRRAAAWR!'],
+    moves: { roar: { name: 'Roar', ops: [{ guard: 10 }, { shaken: 1 }] }, lunge: { name: 'Lunge', ops: [{ dmg: 11 }] }, smoke: { name: 'Smoke and Fire', ops: [{ dmg: 5, hits: 2 }, { burn: 2 }] } } },
+  chainImp: { name: 'Imp', art: 'chainImp', hp: [18, 20], minion: true, page: 'dragon', onDie: { might: 3 }, weights: { prod: 0.7, jeer: 0.3 },
+    note: 'It holds the chain. Kill it and the Dragon lunges harder: Might 3.',
+    moves: { prod: { name: 'Prod', ops: [{ dmg: 4 }] }, jeer: { name: 'Jeer', ops: [{ shaken: 1 }] } } },
+  // The Bookman writes your cards into the Book; deal him `tear` in one turn to tear the newest page out.
+  bookman: { name: 'Bookman', art: 'bookman', hp: [245, 245], boss: true, tear: 15, first: 'write', cycle: ['fork', 'band', 'write'],
+    moves: { write: { name: 'Write a Name', note: 'Deal him 15 in one turn to tear a page out.', ops: [{ write: 1 }, { guard: 10 }] },
+      fork: { name: "Devil's Fork", ops: [{ dmg: 18 }] }, band: { name: 'Strike Up the Band', ops: [{ dmg: 6, hits: 3 }] } },
+    phase2: { at: 0.5, name: 'Bookman (Furious)', art: 'bookman', banner: 'The pages turn by themselves!', first: 'write', cycle: ['fork', 'write'],
+      moves: { write: { name: 'Write a Name', note: 'Deal him 15 in one turn to tear a page out.', ops: [{ write: 1 }, { dmg: 10 }] },
+        fork: { name: "Devil's Fork", ops: [{ dmg: 21 }] } } },
+    taunts: ['Name? Every name go in the Book.', 'You tearing MY pages? Then I write faster!'] },
+  // The Dutchman takes your gold into his ledger as Guard (you get it all back when he falls) and jinxes your cards.
+  dutchman: { name: 'Dutchman', art: 'dutchman', hp: [250, 250], boss: true, first: 'ledger', cycle: ['cane', 'luck', 'ledger'],
+    note: 'Beat him and you get back every coin he took.',
+    moves: { ledger: { name: 'The Ledger', ops: [{ ledger: 20 }, { guard: 6 }] },
+      cane: { name: "Planter's Cane", ops: [{ dmg: 18 }] }, luck: { name: 'Bad Luck', note: 'A jinxed card costs 1 more Beat that turn.', ops: [{ dmg: 8 }, { jinx: 2 }] } },
+    phase2: { at: 0.5, name: 'Dutchman (Counting)', art: 'dutchman', banner: 'He counts his losses!', first: 'luck', cycle: ['cane', 'ledger', 'luck'],
+      moves: { ledger: { name: 'The Ledger', ops: [{ ledger: 25 }, { guard: 8 }] },
+        cane: { name: "Planter's Cane", ops: [{ dmg: 21 }] }, luck: { name: 'Bad Luck', note: 'A jinxed card costs 1 more Beat that turn.', ops: [{ dmg: 10 }, { jinx: 2 }] } } },
+    taunts: ['Everything on this estate belong to me. Including you.', 'My gold! Who dig up my gold?'] },
 };
 
 // The chapters of a night, walked one after another in the same run. Each has its own map, jumbies, rooms and a pool
 // of bosses: every run picks one per chapter, and the map shows which one is waiting.
 const ACTS = [
-  { name: 'The Village Road', time: 'Dusk', floors: 12,
+  { name: 'The Village Road', time: 'Dusk', start: 'Night falls.', floors: 12,
     dusk: ['The jumbies are bold on the roads tonight.', 'The jumbies are back, and angrier.'], // the act card: night 1, later nights
     early: [['douen', 'douen'], ['bird'], ['duppy']], // the first 3 fights
     normal: [['bacoo'], ['calf'], ['douen', 'bird'], ['duppy', 'duppy'], ['douen', 'douen', 'douen'], ['bird', 'duppy']],
@@ -224,7 +269,8 @@ const ACTS = [
     bosses: ['soucouyant', 'horse'],
     rest: { name: "Tantie's Porch", text: "The porch light is on and there's bush tea on the stove. Tantie says you can stay till you're ready." },
     shop: { name: 'The Parlour', text: 'Miss Ivy sells a little of everything from her front room. Tap something to buy it.' } },
-  { name: 'The High Woods and the River', time: 'Midnight', floors: 12,
+  { name: 'The High Woods and the River', time: 'Midnight', start: 'Midnight.', floors: 12,
+    arrive: { title: 'Midnight', text: 'The church bell strikes twelve.' }, scene: 'midnight', // the screen and story before it
     dusk: ['The road climbs into the high woods, then down to the black river.', 'Midnight again, and the river is high.'],
     early: [['caller', 'caller'], ['hupia'], ['bolom', 'caller']],
     normal: [['caller', 'caller', 'caller'], ['hupia', 'hupia'], ['bolom', 'hupia'], ['caller', 'hupia'], ['bolom', 'caller', 'caller'], ['duppy', 'caller'], ['bird', 'hupia'], ['calf', 'caller']],
@@ -232,11 +278,21 @@ const ACTS = [
     bosses: ['massa', 'lusca'],
     rest: { name: "Cousin Dolly's Hut", text: "Tantie's cousin Dolly keeps a fishing hut on the riverbank. There's fish broth on the fire and a hammock free." },
     shop: { name: "Boysie's Pirogue", text: 'Boysie the river huckster sells from his boat, tied up at the bank. Bush tea cheap, cards dear. Tap something to buy it.' } },
+  { name: 'The Great House', time: "Two o'clock", start: "Two o'clock.", floors: 12,
+    arrive: { title: "Two o'clock", text: 'A cock crows, far too early.' }, scene: 'twoOclock',
+    dusk: ['The road ends at the old Great House, and the devil band is playing inside.', "Two o'clock again, and the Great House lamps are lit."],
+    early: [['graveDuppy', 'imp'], ['dutchy'], ['imp', 'imp']],
+    normal: [['dutchy', 'imp'], ['graveDuppy', 'graveDuppy'], ['imp', 'imp', 'dutchy'], ['dutchy', 'dutchy'], ['graveDuppy', 'imp', 'imp'], ['dutchy', 'graveDuppy'], ['calf', 'imp'], ['hupia', 'graveDuppy']],
+    elites: [['oleHigue'], ['dragon', 'chainImp', 'chainImp']],
+    bosses: ['bookman', 'dutchman'],
+    rest: { name: 'The Estate Kitchen', text: 'Tantie got here before you. "My great-grandmother cooked in this kitchen," she says, and puts the pot on.' },
+    shop: { name: 'The Mas Camp', text: "An old wire-bender builds costumes in the back of the estate yard, and sells what he can't wear. Tap something to buy it." } },
 ];
 
 // Folklore encounters (the ? on the map). Outcomes are ops for rules.js `eventOutcome`:
 // gold, hp (lose or heal), maxHp, charm, remove (pick a card to remove), upgrade (a random card), addCard, rareCard
-// (pick 1 of 3 rares), nextFight (statuses on the next fight's enemies), gamble: [chance, win, lose].
+// (pick 1 of 3 rares), nextFight (statuses on the next fight's enemies), gamble: [chance, win, lose] (with `odds`: a
+// different chance for some heroes).
 // `talk`: [who (PEOPLE), what they say]; `pages`: the Folklore Book pages it unlocks; `acts`: the chapters it turns up
 // in (Chapter 1 if not given).
 const EVENTS = {
@@ -253,7 +309,7 @@ const EVENTS = {
       { label: 'Scatter it behind you', note: 'Enemies in your next fight start Shaken 2', out: { nextFight: { shaken: 2 } } },
       { label: 'Sell it at the market', note: '+40 gold', out: { gold: 40 } },
     ] },
-  anansi: { title: "Anansi's Bargain", art: 'anansi', pages: ['anansi'], acts: [1, 2],
+  anansi: { title: "Anansi's Bargain", art: 'anansi', pages: ['anansi'], acts: [1, 2, 3],
     talk: ['anansi', 'A little trade, friend? Anansi always fair... mostly.'],
     text: "A spider with a man's grin drops on a thread, right in front of your face.",
     options: [
@@ -276,7 +332,7 @@ const EVENTS = {
       { label: 'Grab the gold', note: "+75 gold. Add River's Grudge (a curse) to your deck", out: { gold: 75, addCard: 'riverCurse' } },
     ] },
   // The heroes you aren't playing turn up as folk tales (`npc`: never while you play them).
-  robber: { title: 'The Midnight Robber', art: 'robber', npc: 'robber', pages: ['robber'], acts: [1, 2],
+  robber: { title: 'The Midnight Robber', art: 'robber', npc: 'robber', pages: ['robber'], acts: [1, 2, 3],
     talk: ['robber', 'Halt! I am the Robber of the Midnight Road! Thunder is my drum and lightning is my lamp. Who dares walk MY road?'],
     text: 'A man in black blocks the road, his wide hat hung with skulls. He wants a robber-talk contest.',
     options: [
@@ -309,6 +365,35 @@ const EVENTS = {
       { label: 'Bow and wish it good night', note: 'Get the Chickcharney Feather', out: { charm: 'feather' } },
       { label: 'Shake its tree', note: '+60 gold. Add Bad Luck (a curse) to your deck', out: { gold: 60, addCard: 'badLuck' } },
     ] },
+  // Chapter 3
+  dameLorraine: { title: "Dame Lorraine's Ball", art: 'dameLorraine', pages: ['dameLorraine'], acts: [3],
+    talk: ['dameLorraine', "Come in, come in, darling! The ball just starting. Mind your manners, the planters' wives watching."],
+    text: "Music in the Great House ballroom. The ghosts of the old planters' wives are dancing, and the Dame Lorraine mas is mocking every step.",
+    options: [
+      { label: 'Dance the quadrille', note: 'Lose 6 HP. Upgrade a random card', out: { hp: -6, upgrade: true } },
+      { label: 'Mock them, like the Dame Lorraine', note: '+50 gold. Jumbies in your next fight start with Might 2', out: { gold: 50, nextFight: { might: 2 } } },
+      { label: 'Slip out the back', note: 'Nothing happens', out: {} },
+    ] },
+  extempo: { title: 'Extempo', art: 'imp', pages: ['imp'], acts: [3],
+    talk: ['imp', 'You think you could sing? Picong me, then! First one to run out of verses lose!'],
+    text: 'An Imp jumps on a barrel by the estate gate and starts a calypso duel, making up verses about you on the spot.',
+    options: [
+      { label: 'Sing back', note: 'Even odds (the Robber wins 4 in 5): pick a rare card, or lose 8 HP', out: { gamble: [0.5, { rareCard: true }, { hp: -8 }], odds: { robber: 0.8 } } },
+      { label: 'Laugh and walk on', note: 'Nothing happens', out: {} },
+    ] },
+  pierrot: { title: 'Pierrot Grenade', art: 'pierrot', pages: ['pierrot'], acts: [3],
+    talk: ['pierrot', 'Good evening! I am Pierrot Grenade, the most educated man in the Caribbean. Jumbie: J, U, M, B... I, E, E, E, E!'],
+    text: 'A jester in a suit of bright rags blocks the road, spelling every word his own way and daring you to argue.',
+    options: [
+      { label: 'Correct his spelling', note: 'Even odds: +80 gold, or lose 10 HP', out: { gamble: [0.5, { gold: 80 }, { hp: -10 }] } },
+      { label: 'Laugh along', note: 'Heal 12 HP', out: { hp: 12 } },
+    ] },
+  treasure: { title: "The Dutchman's Gold", art: 'dutchy', pages: ['dutchman'], acts: [3],
+    text: 'Under a huge old tree at the edge of the cane, the ground is soft and freshly turned. Dutchman gold, they say, is never buried without a curse.',
+    options: [
+      { label: 'Dig it up', note: '+100 gold. Add Bad Luck (a curse) to your deck', out: { gold: 100, addCard: 'badLuck' } },
+      { label: 'Leave it in the ground', note: 'Nothing happens', out: {} },
+    ] },
 };
 
 // ---------- Story (see ../jumbie-road-story.md). Every line is our own, written in the style. ----------
@@ -330,6 +415,12 @@ const PEOPLE = {
   lusca: { name: 'Lusca' },
   saapin: { name: 'Saapin' },
   fairMaid: { name: 'Fair Maid' },
+  bookman: { name: 'Bookman' },
+  dutchman: { name: 'Dutchman' },
+  oleHigue: { name: 'Ole Higue' },
+  imp: { name: 'Imp' },
+  dameLorraine: { name: 'Dame Lorraine' },
+  pierrot: { name: 'Pierrot Grenade' },
 };
 const PORTRAITS = []; // keys of PEOPLE whose assets/portraits/<key>.png exists
 
@@ -360,7 +451,8 @@ const STORY = {
   dawn: {
     lines: [
       ['anansi', "Look east! J'ouvert morning coming over the hill, and every jumbie running back in the bush."],
-      ['anansi', 'The village keep its names one more night. Rest your stilts now, or walk the road again tonight?'],
+      ['anansi', 'The Book shut, and every name in it fly home. You hear the drums? The band coming down the road.'],
+      ['anansi', 'Rest your feet now, or walk the road again tonight?'],
     ],
     again: [['anansi', "J'ouvert again! You walking this road like you own it, tall man."]],
   },
@@ -450,6 +542,70 @@ const STORY = {
     ['fairMaid', 'Come closer, sweetness. Help me find my golden comb. The water warm tonight.'],
     ['robber', 'Madame, the Midnight Robber does not swim. He WADES, majestically!'],
   ] },
+  // Chapter 3 starts at two o'clock, straight after Chapter 2's boss.
+  twoOclock: {
+    lines: [
+      ['anansi', "Two o'clock. Hear that cock crowing? Too early. Even the fowls frighten tonight."],
+      ['anansi', 'The road end at the old Great House. The devil band playing inside, and the Book is there.'],
+      ['moko', 'Then that is where I going.'],
+      ['anansi', 'Mind the imps, they thief anything. And if a duppy fall down in the graveyard, salt it, or it get back up.'],
+    ],
+    robber: [
+      ['anansi', "Two o'clock. Hear that cock crowing? Too early. Even the fowls frighten tonight."],
+      ['anansi', 'The road end at the old Great House. The devil band playing inside, and the Book is there.'],
+      ['robber', 'A Great House? Excellent. I have always wanted to rob one!'],
+      ['anansi', 'Mind the imps, they thief anything. And if a duppy fall down in the graveyard, salt it, or it get back up.'],
+    ],
+    again: [['anansi', "Two o'clock! Up to the Great House, quick-quick."]],
+  },
+  bookman: { lines: [
+    ['bookman', 'Name? Name, please. Everybody who pass here go in the Book.'],
+    ['moko', 'The Bookman. Long gown, big book, and the whole devil band behind you.'],
+    ['bookman', "The Devil want every name by J'ouvert, and I write fast. Starting with yours, stilt-man."],
+    ['moko', 'Then I go tear out every page you write.'],
+  ], robber: [
+    ['bookman', 'Name? Name, please. Everybody who pass here go in the Book.'],
+    ['robber', 'My NAME? My name is written in thunder across seven skies! Your little book cannot hold it!'],
+    ['bookman', 'It hold it already, Robber. Page one. Now I write the rest of you.'],
+  ] },
+  bookmanBeaten: { lines: [
+    ['bookman', 'No! Not the Book! Every name... every name getting away!'],
+    ['you', 'The Book slam shut in his hands, and the pages tear loose and fly off like birds. Every name going home.'],
+    ['anansi', "That's it! The Book shut. Hear the cock crowing? Morning coming."],
+  ] },
+  dutchman: { lines: [
+    ['dutchman', 'Who walking on my estate? Everything here belong to me. The cane, the gold... and you.'],
+    ['moko', 'The old Dutchman. Your trees bring bad luck, and your gold bring worse.'],
+    ['dutchman', 'The Devil keep my ledger, and I keep his Book. Pay what you owe, stilt-man.'],
+  ], robber: [
+    ['dutchman', 'Who walking on my estate? Everything here belong to me. The cane, the gold... and you.'],
+    ['robber', 'Belong to YOU? Old man, I have robbed richer ghosts than you before breakfast!'],
+    ['dutchman', 'Then pay what you owe, Robber. Every coin go in my ledger.'],
+  ] },
+  dutchmanBeaten: { lines: [
+    ['dutchman', 'My ledger! My gold! Everything on this estate belong to...'],
+    ['you', "He crumble to dust, and his ledger fall open. The Devil's Book was hiding inside it the whole time."],
+    ['you', 'One slam, and the Book shut. Every name in it fly home.'],
+    ['anansi', "That's it! Hear the cock crowing? Morning coming."],
+  ] },
+  oleHigue: { lines: [
+    ['oleHigue', 'Who leave the door open? Ole Higue thirsty tonight...'],
+    ['moko', "Guyana's own soucouyant. Good thing I bring rice. Count every grain, old lady."],
+    ['oleHigue', 'Throw your rice, then. Every grain I count, I come back hotter!'],
+  ], robber: [
+    ['oleHigue', 'Who leave the door open? Ole Higue thirsty tonight...'],
+    ['robber', 'Madame, I come prepared! Rice in my pocket, and thunder in my mouth!'],
+    ['oleHigue', 'Throw it, then. Every grain I count, I come back hotter!'],
+  ] },
+  dragon: { lines: [
+    ['imp', 'Hold him! Hold the chain! He want to eat the tall one!'],
+    ['moko', 'A dragon on a chain, and two imps holding it. Let them hold on.'],
+    ['imp', 'Hee hee! Kill us, and he get loose!'],
+  ], robber: [
+    ['imp', 'Hold him! Hold the chain! He want to eat the loud one!'],
+    ['robber', 'A dragon? I ride dragons to market on Saturdays! Release him, I DARE you!'],
+    ['imp', 'Hee hee! Kill us, and he get loose!'],
+  ] },
   // The Robber's first run.
   robberIntro: { lines: [
     ['anansi', "Dimanche Gras again, and the Devil's Book still open. Who walking the road tonight?"],
@@ -479,7 +635,7 @@ const FOLKLORE = {
     road: 'Its Death Omen Salts you, then it pecks. Guard up after the omen.' },
   duppy: { name: 'Duppy', art: 'duppy', from: 'Jamaica',
     lore: 'The spirit of a dead person that lingers after burial. Some duppies are harmless, some are cruel, and the old stories say a duppy can be sent to trouble someone.',
-    road: 'It drifts away to build Guard and Might. Hit it while it is close.' },
+    road: 'It drifts away to build Guard and Might. Hit it while it is close. In the Great House graveyard they get up once more, unless they are Salted when they fall.' },
   bacoo: { name: 'Bacoo', art: 'bacoo', from: 'Guyana',
     lore: 'A tiny man kept in a bottle. Feed him milk and bananas and he brings his keeper money. Neglect him and he pelts the house with stones.',
     road: 'Pelt Stones hits three times, so one big Guard stops all of it.' },
@@ -519,6 +675,27 @@ const FOLKLORE = {
   chickcharney: { name: 'Chickcharney', art: 'chick', from: 'The Bahamas (Andros)',
     lore: 'A mischievous creature of the Andros pine forests, like a little owl with red eyes and three toes, that can turn its head almost all the way round. Treat one with respect and good luck follows. Trouble its tree and bad luck will.',
     road: 'Bow to it for its feather, or shake its tree for gold and a curse.' },
+  imp: { name: 'Imp', art: 'imp', from: 'Trinidad and Tobago Carnival (devil mas)',
+    lore: 'The little devils of the devil band, in red or black with horns, tails and pitchforks. They prance around the crowd demanding money, and they answer to the Bookman.',
+    road: 'Imps snatch your gold and run off with it. Kill one before it leaves and you get the gold back.' },
+  oleHigue: { name: 'Ole Higue', art: 'oleHigue', from: 'Guyana',
+    lore: "Guyana's soucouyant: an old woman who sheds her skin at night and flies as a ball of fire to suck blood. Scatter rice at the door and she must stop and count every grain, and salt in her skin stops her putting it back on.",
+    road: 'She brings rice into your deck. Throw it and she skips her next move to count, but she gets Might 2 each time.' },
+  dragon: { name: 'Dragon', art: 'dragon', from: 'Trinidad and Tobago Carnival (devil mas)',
+    lore: 'In the old devil band the Dragon, or Beast, strains at a chain held by a line of imps. It lunges at the crowd, and the imps drag it back.',
+    road: 'Two imps hold its chain. Kill an imp and it lunges harder. Leave them and they keep prodding you.' },
+  bookman: { name: 'Bookman', art: 'bookman', from: 'Trinidad and Tobago Carnival (devil mas)',
+    lore: 'A devil mas character in a long gown and a huge head mask, carrying a big book and a quill. He writes down the names of the souls the Devil has claimed, and he leads the devil band with its imps and beasts.',
+    road: "He writes your cards into the Book, and written cards can't be played. Deal him 15 in one turn to tear the page out." },
+  dutchman: { name: 'Dutchman', art: 'dutchman', from: 'Guyana',
+    lore: "Dutchman jumbies are said to be the ghosts of the old Dutch planters. They haunt the big old trees, which are dangerous to climb or cut, and they bring bad luck to anyone who troubles them. Guyanese stories also tell of jars of Dutch gold buried on the old estates, which a spirit may show you in a dream, and which are dangerous to dig up the wrong way.",
+    road: 'Their Bad Luck makes your cards cost more. The Dutchman himself takes your gold and turns it into Guard: beat him to get it back.' },
+  dameLorraine: { name: 'Dame Lorraine', art: 'dameLorraine', from: 'Trinidad and Tobago Carnival',
+    lore: "A traditional mas from the years after emancipation that mocks the French planters' grand balls. Players in padded, exaggerated costumes dance the old quadrilles and make fun of the airs and graces of the plantation wives.",
+    road: 'Dance for an upgrade, mock them for gold, or slip out.' },
+  pierrot: { name: 'Pierrot Grenade', art: 'pierrot', from: 'Trinidad and Tobago Carnival',
+    lore: 'A jester in a costume of bright rags and strips of cloth who claims to be the most learned man alive. He spells words in his own wild way and turns each spelling into a comic speech that pokes fun at the powerful.',
+    road: 'Correct him for gold if you dare, or laugh along and heal.' },
   papaBois: { name: 'Papa Bois', art: 'papaBois', from: 'Trinidad and Tobago',
     lore: 'The keeper of the forest: an old man with goat hooves and leaves in his beard, who blows a horn to warn the animals of hunters. Greet him politely, "Bonjour, vieux papa", and never stare at his hooves.',
     road: 'Greet him for max HP, or ask for his horn.' },
