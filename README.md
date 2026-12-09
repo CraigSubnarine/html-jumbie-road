@@ -18,7 +18,7 @@ Play it: https://craigsubnarine.github.io/html-jumbie-road/
 
 ## Replay hooks
 
-- Seeded runs: a new map, encounters and card offers every run, with fair randomness ("marble bags", rarity rolled first, a rare chance that creeps up).
+- Seeded runs: the pause menu and the end screen show the run's seed, and **Play a seed** on the menu replays one (same map, bosses, fights and card offers for the same choices; typed seeds stay off the leaderboard so a known seed can't be practised for a high score). A new map, encounters and card offers every run, with fair randomness ("marble bags", rarity rolled first, a rare chance that creeps up).
 - Choices after every fight (pick 1 of 3 cards or skip), a shop, card removal, upgrades and 12 charms.
 - Two chapters a night, each with a boss picked from two (shown on the map), so runs differ at the top too.
 - Endless: beat both chapters and Walk another night, harder each time, with a rising score multiplier.

@@ -296,6 +296,7 @@
   .row { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 12px; border-radius: 14px; background: var(--panel2); font-weight: 800; }
   .row input { width: 24px; height: 24px; accent-color: var(--gold); }
   .hint { font-size: .86rem; }
+  .seed { color: var(--text); font-weight: 800; letter-spacing: .06em; user-select: all; -webkit-user-select: all; } /* one tap selects it to copy */
   .howto { text-align: left; font-size: .9rem; color: var(--muted); margin: 0; padding-left: 18px; }
   .howto li { margin-bottom: 6px; } .howto b { color: var(--text); }
   .tabs { display: flex; gap: 8px; } .tabs button { flex: 1; min-height: 40px; } .tabs button.on { background: var(--gold); color: #2a1600; }
@@ -364,6 +365,7 @@
     <button class="primary" data-action="continue" id="contBtn" hidden>Continue your run</button>
     <button class="primary" data-action="new" id="newBtn">New run</button>
     <button data-action="daily" id="dailyBtn">Daily road</button>
+    <button data-action="seed">Play a seed</button>
     <div class="pair"><button data-action="board">Leaderboard</button><button data-action="settings">Settings</button></div>
     <button data-action="book" id="bookBtn">Folklore Book</button>
     <button data-action="howto">How to play</button>
@@ -409,6 +411,7 @@
     <button data-action="howto">How to play</button>
     <button data-action="menu">Main menu</button>
     <p class="hint">Your run is saved at your last step on the map.</p>
+    <p class="hint">Seed <span class="seed" id="pauseSeed"></span></p>
   </section>
 
   <section class="screen wide" id="deckScreen" hidden>
@@ -448,12 +451,22 @@
     <button data-action="back">Cancel</button>
   </section>
 
+  <section class="screen" id="seedScreen" hidden>
+    <h2>PLAY A SEED</h2>
+    <p>The same seed gives the same map, bosses, fights and card offers. Find a run's seed in the pause menu or at the end of the run.</p>
+    <input type="text" id="seedInput" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K3J9X2QA" aria-label="Seed">
+    <p class="hint" id="seedErr">Seeded runs don't go on the leaderboard.</p>
+    <button class="primary" data-action="seedGo" id="seedGo">Play this seed</button>
+    <button data-action="back">Back</button>
+  </section>
+
   <section class="screen" id="over" hidden>
     <h2 id="overTitle"></h2>
     <p id="overWho"></p>
     <p class="big" id="overScore"></p>
     <p id="overBest"></p>
     <p id="overRank"></p>
+    <p class="hint">Seed <span class="seed" id="overSeed"></span></p>
     <button class="signin" data-action="signin" hidden>Sign in to post your score</button>
     <button class="primary" data-action="again">Play again</button>
     <div class="pair"><button data-action="board">Leaderboard</button><button data-action="menu">Main menu</button></div>

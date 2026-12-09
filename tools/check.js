@@ -349,6 +349,10 @@ function botRun(seed, hero = 'moko') {
   }
   return { won: false, ch1, floor: run.floor, by: 'lost on the map' };
 }
+// A typed seed replays the whole run: the same choices give the same result, through both chapters.
+for (const hero of Object.keys(HEROES)) for (const seed of ['K3J9X2QA', 'BOT7'])
+  check(`whole run replays from seed ${seed} (${hero})`, JSON.stringify(botRun(seed, hero)) === JSON.stringify(botRun(seed, hero)));
+
 for (const hero of Object.keys(HEROES)) {
   const N = Number(process.argv[2]) || 400, results = [];
   for (let s = 0; s < N; s++) results.push(botRun('BOT' + s, hero));

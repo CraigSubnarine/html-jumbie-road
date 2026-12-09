@@ -145,6 +145,7 @@ function updateMain() {
   $('contBtn').hidden = !saved;
   $('newBtn').className = saved ? '' : 'primary';
   $('newBtn').textContent = 'New run';
+  $('seedGo').textContent = 'Play this seed';
   $('mainBest').textContent = best ? `Best score: ${best.toLocaleString()}` : '';
   $('bookBtn').textContent = `Folklore Book (${book.size}/${Object.keys(FOLKLORE).length})`;
   $('dailyBtn').textContent = saved?.daily && saved.seed === dailySeed() ? "Daily road (continue above)" : "Daily road: today's map for everyone";
@@ -160,6 +161,7 @@ function toMenu() {
 function pauseGame() {
   if (app.state !== 'run') return;
   app.state = 'paused';
+  $('pauseSeed').textContent = run.seed;
   showScreen('pause');
 }
 function resume() {
@@ -203,11 +205,11 @@ function fightTip() {
 
 // ---------- Starting and ending runs ----------
 let confirmNew = 0;
-function newGame(daily) {
+function newGame(daily, seed) {
   const saved = savedRun();
   if (saved && Date.now() - confirmNew > 3000 && !(daily && saved.daily && saved.seed === dailySeed())) {
     confirmNew = Date.now(); // starting over throws the saved run away: ask with a second tap
-    const b = daily ? $('dailyBtn') : $('newBtn');
+    const b = seed ? $('seedGo') : daily ? $('dailyBtn') : $('newBtn');
     b.textContent = 'Tap again to give up your saved run';
     setTimeout(updateMain, 3000);
     return;
@@ -215,6 +217,7 @@ function newGame(daily) {
   if (daily && saved?.daily && saved.seed === dailySeed()) return continueGame();
   confirmNew = 0;
   ui.lastDaily = daily;
+  ui.seed = seed; // a typed seed, used by the next startRun only
   if (heroesOpen().length > 1) return openHeroes();
   startRun('moko');
 }
@@ -229,7 +232,9 @@ function openHeroes() {
 }
 function startRun(hero) {
   const daily = ui.lastDaily;
-  run = newRun(daily ? dailySeed() : Math.random().toString(36).slice(2, 10).toUpperCase(), { daily, hero });
+  run = newRun(daily ? dailySeed() : ui.seed ?? Math.random().toString(36).slice(2, 10).toUpperCase(), { daily, hero });
+  if (ui.seed) run.custom = true; // a typed seed could be practised, so it stays off the leaderboard
+  ui.seed = null;
   run.path = [];
   enterRun();
   meet(hero);
@@ -260,9 +265,10 @@ function gameOver(won) {
   $('overWho').textContent = won ? `${heroOf(run).ending} You walked ${run.night} night${run.night > 1 ? 's' : ''}.` : ui.lossText;
   $('overScore').textContent = `Score ${score.toLocaleString()}`;
   $('overBest').textContent = isBest ? 'New best!' : `Best: ${best.toLocaleString()}`;
-  $('overRank').textContent = '';
+  $('overRank').textContent = run.custom ? "Seeded runs don't go on the leaderboard." : '';
+  $('overSeed').textContent = run.seed;
   showScreen('over');
-  if (account.user) postRun(score, mode, run.seed);
+  if (account.user && !run.custom) postRun(score, mode, run.seed);
 }
 
 // ---------- Drawing ----------
@@ -940,6 +946,12 @@ async function saveName() {
   else back();
 }
 $('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') saveName(); });
+function playSeed() {
+  const seed = $('seedInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!seed) { $('seedErr').textContent = 'Type a seed: letters and numbers.'; return; }
+  newGame(false, seed);
+}
+$('seedInput').addEventListener('keydown', e => { if (e.key === 'Enter') playSeed(); });
 // After a run: post the score (a daily run counts for both boards), then show where you stand.
 async function postRun(score, mode, seed) {
   $('overRank').textContent = 'Posting your score...';
@@ -976,6 +988,8 @@ $('ui').addEventListener('click', e => {
   else if (a === 'signout') account.signOut();
   else if (a === 'rename') openName();
   else if (a === 'saveName') saveName();
+  else if (a === 'seed') { showScreen('seedScreen', true); $('seedErr').textContent = "Seeded runs don't go on the leaderboard."; $('seedInput').focus({ preventScroll: true }); }
+  else if (a === 'seedGo') playSeed();
   else if (a === 'back') back();
 });
 $('game').addEventListener('click', e => {

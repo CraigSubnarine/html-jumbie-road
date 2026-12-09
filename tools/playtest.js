@@ -268,6 +268,21 @@ async function phone(browser) {
   await shot('phone-11-page.png');
   await tap('#book [data-action=back]');
   check('phone: Back from the book returns to the menu', await visible(page, 'main'));
+
+  // Play a seed: typed in by hand (lower case, a space), it gives that seed's run and shows it in the pause menu.
+  await tap('#main [data-action=seed]');
+  await page.fill('#seedInput', 'k3j9 x2qa');
+  await shot('phone-12-seed.png');
+  await tap('#seedGo');
+  if (await page.evaluate(() => /Tap again/.test(document.getElementById('seedGo').textContent))) await tap('#seedGo'); // a saved run is given up
+  if (await visible(page, 'heroes')) await tap('#heroes [data-hero=moko]');
+  for (let n = 0; n < 20 && (await page.evaluate(() => jr.state === 'talk')); n++) await tap('#talk');
+  const sd = await page.evaluate(() => ({ seed: jr.run.seed, custom: jr.run.custom, same: JSON.stringify(jr.run.map) === JSON.stringify(newRun('K3J9X2QA').map) && jr.run.boss === newRun('K3J9X2QA').boss }));
+  check("phone: Play a seed starts that seed's run (same map and boss), kept off the leaderboard", sd.seed === 'K3J9X2QA' && sd.custom && sd.same && (await view()) === 'map', JSON.stringify(sd));
+  await tap('#pauseBtn');
+  check('phone: the pause menu shows the seed', (await page.evaluate(() => document.getElementById('pauseSeed').textContent)) === 'K3J9X2QA');
+  await shot('phone-13-pause-seed.png');
+  await tap('#pause [data-action=resume]');
   check('phone: no page errors', !errors.length, errors.slice(0, 3).join(' | '));
   await T.ctx.close();
 }
