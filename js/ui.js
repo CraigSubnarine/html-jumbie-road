@@ -11,6 +11,8 @@ const settings = { sound: true, vibrate: true, fast: false, ...store.get('jr-set
 const saveSettings = () => store.set('jr-settings', settings);
 let best = store.get('jr-best', 0);
 const seenHints = new Set(store.get('jr-hints', []));
+const told = new Set(store.get('jr-told', [])); // story scenes already played
+const book = new Set(store.get('jr-book', [])); // Folklore Book pages found
 
 // ---------- Sound: Kenney samples for hits (assets/sound), synth notes for the rest. Phones only allow sound after a tap, so it starts on the first one. ----------
 let audio;
@@ -94,6 +96,7 @@ const sfx = {
   lose: () => jingle([392, 330, 262, 196], 190),
   coin: () => jingle([988, 1319], 60),
   click: () => beep(660, 40, 0.025),
+  talk: () => beep(380 + Math.random() * 160, 28, 0.02),
 };
 
 // ---------- State ----------
@@ -106,7 +109,7 @@ let seen = 0;       // how much of C.log has been animated
 let busy = false;   // an animation or the jumbies' turn is playing: ignore game input
 let sel = null;     // the lifted card in your hand
 let aim = 0;        // the jumbie that Enter plays on (keyboard)
-const ui = { info: null, hint: null, result: null, pick: null, pickSel: null, kb: false, board: '', lastDaily: false, lossText: '' };
+const ui = { info: null, newPages: [], result: null, pick: null, pickSel: null, kb: false, board: '', lastDaily: false, lossText: '' };
 const T = ms => ms * (settings.fast ? 0.5 : 1) * (window.jrSpeed ?? 1); // jrSpeed: the playtest runs animations fast
 const wait = ms => new Promise(res => setTimeout(res, T(ms)));
 // Waits, then holds while the game is paused or a deck is open. False if this fight has ended or been left meanwhile.
@@ -141,6 +144,7 @@ function updateMain() {
   $('newBtn').className = saved ? '' : 'primary';
   $('newBtn').textContent = 'New run';
   $('mainBest').textContent = best ? `Best score: ${best.toLocaleString()}` : '';
+  $('bookBtn').textContent = `Folklore Book (${book.size}/${Object.keys(FOLKLORE).length})`;
   $('dailyBtn').textContent = saved?.daily && saved.seed === dailySeed() ? "Daily road (continue above)" : "Daily road: today's map for everyone";
 }
 function toMenu() {
@@ -212,6 +216,8 @@ function newGame(daily) {
   run.path = [];
   ui.lastDaily = daily;
   enterRun();
+  if (!told.has('intro')) { meet('hero'); meet('anansi'); }
+  story('intro', actCard);
 }
 function continueGame() {
   run = savedRun();
@@ -234,7 +240,7 @@ function gameOver(won) {
   if (isBest) { best = score; store.set('jr-best', best); }
   app.state = 'over';
   $('overTitle').textContent = won ? 'HOME SAFE' : 'THE ROAD ENDS';
-  $('overWho').textContent = won ? `You walked ${run.night} night${run.night > 1 ? 's' : ''} and made it home at dawn.` : ui.lossText;
+  $('overWho').textContent = won ? `${HERO.ending} You walked ${run.night} night${run.night > 1 ? 's' : ''}.` : ui.lossText;
   $('overScore').textContent = `Score ${score.toLocaleString()}`;
   $('overBest').textContent = isBest ? 'New best!' : `Best: ${best.toLocaleString()}`;
   $('overRank').textContent = '';
@@ -267,6 +273,7 @@ function render() {
   $('stage').className = 'v-' + v;
   $('stage').innerHTML = VIEWS[v](); // built from game data only (never player input)
   if (v === 'fight') { fitField(); fitHand(); fightTip(); } else placeTip(null);
+  if (v === 'dawn' && !run.toldDawn) { run.toldDawn = true; story('dawn'); }
   if (v === 'map') drawMap();
   else $('stage').querySelector('.scroll')?.scrollTo(0, 0);
   if (v !== 'fight') saveRun(); // the run saves at every step outside a fight
@@ -345,7 +352,7 @@ const VIEWS = {
 
   event: () => {
     const ev = EVENTS[run.event];
-    return `<div class="view scroll"><div class="pic">${ART[ev.art]}</div><h2>${ev.title}</h2><p>${ev.text}</p>
+    return `<div class="view scroll"><h2>${ev.title}</h2>${ev.talk ? talkHtml(...ev.talk) : `<div class="pic">${ART[ev.art]}</div>`}<p>${ev.text}</p>
       <div class="stack">${ev.options.map((o, i) => `<button class="opt" data-opt="${i}" ${o.need?.gold && run.gold < o.need.gold ? 'disabled' : ''}><b>${o.label}</b><span>${o.note}</span></button>`).join('')}</div></div>`;
   },
 
@@ -565,11 +572,15 @@ function beginFight() {
   busy = false;
   ui.info = null;
   aim = alive(C)[0].i;
-  hint('drag', 'Drag a card onto a jumbie to play it. Tap a card to read it first.');
+  for (const e of C.enemies) meet(e.key);
+  const lead = C.kind !== 'fight' && C.enemies[0].key, scene = lead && STORY[lead] && !told.has(lead);
+  if (scene) C.log = C.log.filter(l => l.t !== 'taunt'); // the scene says it instead
+  else hint('drag', 'Drag a card onto a jumbie to play it. Tap a card to read it first.');
   render();
   deal();
   flushLog();
-  if (C.kind !== 'fight') banner(C.kind === 'boss' ? 'The Soucouyant!' : ENEMIES[C.enemies[0].key].name);
+  if (scene) story(lead);
+  else if (lead) banner(C.kind === 'boss' ? 'The Soucouyant!' : ENEMIES[lead].name);
 }
 function select(i) {
   if (busy || C.phase !== 'player' || C.over || i >= C.hand.length) return;
@@ -654,6 +665,7 @@ async function fightOver(myC) {
   $('fx').replaceChildren(); // no damage numbers drifting over the next screen
   if (myC.over === 'win') {
     const boss = myC.kind === 'boss';
+    if (boss) { await new Promise(done => story(`${myC.enemies[0].key}Beaten`, done)); meet('devil'); }
     fightWon(myC);
     C = null;
     if (boss) run.dawn = true;
@@ -661,7 +673,9 @@ async function fightOver(myC) {
     if (run.reward.gold) setTimeout(sfx.coin, 450);
     busy = false;
     render();
+    newPages();
   } else {
+    ui.newPages = [];
     const left = alive(myC), hp = left.reduce((a, e) => a + e.hp, 0), max = left.reduce((a, e) => a + e.maxHp, 0);
     const names = [...new Set(left.map(e => e.name))].join(' and ');
     ui.lossText = `Night ${run.night}, floor ${run.floor} of ${ACT.floors + 1}. ${names} had ${hp} HP left${hp <= max * 0.25 ? '. So close!' : '.'}`;
@@ -681,7 +695,9 @@ function goNode(id) {
   sfx.click();
   if (type === 'shop' || type === 'rest') run.room = type;
   if (type === 'chest') { run.chest ??= 'gold'; sfx.coin(); }
+  if (type === 'event') EVENTS[run.event].pages?.forEach(meet);
   render();
+  if (type === 'event') newPages(); // a fight tells you after you win it
 }
 function takeReward(id) {
   const fromEvent = !run.reward;
@@ -732,6 +748,74 @@ function openDeck(which) {
 }
 function closeDeck() {
   if (app.state === 'sheet') { app.state = 'run'; showScreen(null); } else back();
+}
+
+// ---------- Story: characters talk in a box with their portrait; the act card; the Folklore Book ----------
+const portrait = who => (PORTRAITS.includes(who) ? `<img src="assets/portraits/${who}.png" alt="">` : '');
+const talkHtml = (who, text) => `<div class="talkbox ${who === 'hero' ? 'left' : 'right'}"><div class="face">${portrait(who)}</div>`
+  + `<div class="say"><b class="nm">${PEOPLE[who].name}</b><p>${text}</p><i class="more"></i></div></div>`;
+let talking = null;
+// Plays a scene (STORY[key]): its lines the first time, its `again` lines after that. Tap to finish a line or go on.
+function story(key, done = () => {}) {
+  const sc = STORY[key], lines = told.has(key) ? sc?.again : sc?.lines;
+  if (!lines?.length) return done();
+  told.add(key);
+  store.set('jr-told', [...told]);
+  const was = app.state, box = $('talkIn');
+  let i = -1, timer = null;
+  const finish = () => { clearInterval(timer); timer = null; box.querySelector('.shown').textContent = lines[i][1]; box.querySelector('.rest').textContent = ''; $('talk').classList.add('done'); };
+  const next = () => {
+    if (timer) return finish();
+    if (++i >= lines.length) return close();
+    const [who, text] = lines[i];
+    box.innerHTML = talkHtml(who, '<span class="shown"></span><span class="rest"></span>');
+    box.querySelector('.rest').textContent = text; // the rest is laid out but hidden, so the box doesn't grow as it types
+    $('talk').classList.remove('done');
+    let n = 0;
+    timer = setInterval(() => {
+      n++;
+      box.querySelector('.shown').textContent = text.slice(0, n);
+      box.querySelector('.rest').textContent = text.slice(n);
+      if (n % 2) sfx.talk();
+      if (n >= text.length) finish();
+    }, T(24));
+  };
+  const close = () => { clearInterval(timer); talking = null; $('talk').hidden = true; app.state = was; done(); };
+  talking = { next, close };
+  app.state = 'talk';
+  $('talk').hidden = false;
+  next();
+}
+$('talk').addEventListener('click', e => (e.target.closest('#talkSkip') ? talking?.close() : talking?.next()));
+// The act card: which night it is and where, for a moment at dusk.
+function actCard() {
+  const d = document.createElement('div');
+  d.className = 'actcard';
+  d.innerHTML = `<small>Night ${run.night} · Dusk</small><b>${ACT.name}</b><span>${ACT.dusk[run.night > 1 ? 1 : 0]}</span>`;
+  d.addEventListener('animationend', () => d.remove());
+  $('fx').append(d);
+}
+// A Folklore Book page unlocks the first time you meet its jumbie, character or place.
+function meet(key) {
+  if (!FOLKLORE[key] || book.has(key)) return;
+  book.add(key);
+  store.set('jr-book', [...book]);
+  ui.newPages.push(FOLKLORE[key].name);
+}
+function newPages() {
+  if (ui.newPages.length) toast(`New in the Folklore Book: <b>${ui.newPages.join(', ')}</b>`, 3200);
+  ui.newPages = [];
+}
+function openBook(key = '') {
+  const f = book.has(key) && FOLKLORE[key], keys = Object.keys(FOLKLORE);
+  $('bookBody').innerHTML = f
+    ? `<div class="page"><div class="pic ${f.cls ?? ''}">${ART[f.art]}</div><h3>${f.name}</h3><p class="from">${f.from}</p><p>${f.lore}</p>`
+      + `<p class="road"><b>On the road:</b> ${f.road}</p></div><button data-page="">All pages</button>`
+    : talkHtml('anansi', `Every story in the world belong to Anansi. You find ${book.size} of ${keys.length} so far. Walk the road and find the rest.`)
+      + `<div class="pages">${keys.map(k => (book.has(k) ? `<button class="pg" data-page="${k}"><span class="pic ${FOLKLORE[k].cls ?? ''}">${ART[FOLKLORE[k].art]}</span>${FOLKLORE[k].name}</button>`
+        : '<button class="pg locked" disabled><span class="pic">?</span>Not found yet</button>')).join('')}</div>`;
+  if ($('book').hidden) showScreen('book', true);
+  $('book').scrollTop = 0;
 }
 
 // ---------- Account and leaderboard (js/arcade.js: Google sign-in through the Arcade's shared Supabase) ----------
@@ -812,6 +896,7 @@ $('ui').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.board != null) return openBoard(b.dataset.board);
+  if (b.dataset.page != null) return openBook(b.dataset.page);
   const a = b.dataset.action;
   if (a === 'new') newGame(false);
   else if (a === 'daily') newGame(true);
@@ -821,6 +906,7 @@ $('ui').addEventListener('click', e => {
   else if (a === 'menu') toMenu();
   else if (a === 'settings') showScreen('settings', true);
   else if (a === 'howto') showScreen('howto', true);
+  else if (a === 'book') openBook();
   else if (a === 'board') openBoard();
   else if (a === 'closeDeck') closeDeck();
   else if (a === 'signin') signIn();
@@ -867,7 +953,7 @@ $('game').addEventListener('click', e => {
   if (a === 'shopRemove') { if (run.gold < run.removeCost) { buzz(30); return toast("You don't have enough gold."); } ui.pick = 'shopRemove'; return render(); }
   if (a === 'leave') { run.room = null; run.shop = null; return render(); }
   if (a === 'chestOk') { run.chest = null; return render(); }
-  if (a === 'nextNight') { nextNight(run); Object.assign(run, { dawn: false, path: [], room: null }); jingle([523, 659, 784, 1047, 1319], 90); return render(); }
+  if (a === 'nextNight') { nextNight(run); Object.assign(run, { dawn: false, toldDawn: false, path: [], room: null }); jingle([523, 659, 784, 1047, 1319], 90); render(); return actCard(); }
   if (a === 'home') return gameOver(true);
 });
 // ---------- Drag a card onto a jumbie (touch or mouse). A tap that doesn't move still lifts the card, as before. ----------
@@ -952,6 +1038,11 @@ function tapUnit(key) {
 }
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
+  if (app.state === 'talk') {
+    if (k === 'escape') talking?.close();
+    else if (k === 'enter' || k === ' ') { e.preventDefault(); talking?.next(); }
+    return;
+  }
   if (k === 'escape' || k === 'p') {
     if (app.state === 'run') { e.preventDefault(); return pauseGame(); }
     if (k === 'escape' && app.state === 'paused' && !$('pause').hidden) return resume();

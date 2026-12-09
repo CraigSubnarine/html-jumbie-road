@@ -125,6 +125,15 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
     if (res?.pending === 'pickRare' && run.pickRare.some(id => CARDS[id].rarity !== 'rare')) ok = false;
   });
   check('every event option works and never kills you', ok);
+  // The story: every speaker exists and every line fits the phone's talk box; every jumbie and folk tale has its page.
+  const said = Object.values(STORY).flatMap(sc => [...sc.lines, ...(sc.again ?? [])]).concat(Object.values(EVENTS).filter(e => e.talk).map(e => e.talk));
+  const badLine = said.find(([who, line]) => !PEOPLE[who] || !line || line.length > 150);
+  check('every story line has a speaker and fits the talk box (150 characters)', !badLine, badLine?.join(': '));
+  const noPage = [...Object.keys(ENEMIES), ...Object.values(EVENTS).flatMap(e => e.pages ?? [])].filter(k => !FOLKLORE[k]);
+  check('every jumbie and every folk tale has a Folklore Book page', !noPage.length, noPage.join(', '));
+  const big = Object.keys(ENEMIES).filter(k => ENEMIES[k].boss || ENEMIES[k].elite);
+  check('every boss and elite has a first-meeting scene and a line for later meetings', big.every(k => STORY[k] && ENEMIES[k].taunts?.[0]), big.join(', '));
+  check('every boss has a scene for when it is beaten', big.filter(k => ENEMIES[k].boss).every(k => STORY[`${k}Beaten`]));
   const run = newRun('shop'); run.floor = 5; makeShop(run); run.gold = 999;
   const n = run.deck.length;
   check('the shop sells 5 cards and up to 2 charms', run.shop.cards.length === 5 && run.shop.charms.length >= 1);

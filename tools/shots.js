@@ -1,4 +1,4 @@
-// Screenshots of the fight's tap-to-read bubbles at phone, sideways and desktop sizes (playtest-output/look-*.png).
+// Screenshots of the story box, a folk tale and the fight's tap-to-read bubbles at phone, sideways and desktop sizes (playtest-output/look-*.png).
 // For eyeballing layout changes: node tools/shots.js  (same setup as tools/playtest.js)
 const path = require('path');
 const { chromium } = (() => { try { return require('playwright'); } catch { return require('playwright-core'); } })();
@@ -24,7 +24,14 @@ const SIZES = {
       const tap = sel => (opts.hasTouch ? page.locator(sel).first().tap() : page.locator(sel).first().click());
       const shot = async f => { await page.waitForTimeout(250); await page.screenshot({ path: path.join(out, `look-${name}-${f}.png`) }); };
       await tap('#main [data-action=new]');
-      await page.evaluate(() => { jr.run.charms.push('saltPouch'); }); // a second charm to tap
+      await page.waitForFunction(() => jr.state === 'talk');
+      await tap('#talk'); // the whole first line
+      await shot('0-story');
+      await tap('#talkSkip');
+      await page.waitForTimeout(3000); // the act card fades
+      await page.evaluate(() => { jr.run.event = 'silkCotton'; render(); }); // a folk tale where someone talks
+      await shot('0-event');
+      await page.evaluate(() => { jr.run.event = null; jr.run.charms.push('saltPouch'); render(); }); // a second charm to tap
       await tap('.node.can');
       await page.waitForFunction(() => jr.C && !jr.busy && jr.C.phase === 'player');
       await page.waitForTimeout(400);

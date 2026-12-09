@@ -1,7 +1,8 @@
 // Jumbie Road: all the game's content as data. Plain script (globals), loaded first; rules.js reads it, and
 // tools/check.js loads it in Node. Numbers here are the tuning knobs.
 
-const HERO = { name: 'Moko Jumbie', hp: 70, beats: 3, draw: 5, deck: ['kick', 'kick', 'kick', 'kick', 'kick', 'sway', 'sway', 'sway', 'sway', 'pinch'], charm: 'beads' };
+const HERO = { name: 'Moko Jumbie', hp: 70, beats: 3, draw: 5, deck: ['kick', 'kick', 'kick', 'kick', 'kick', 'sway', 'sway', 'sway', 'sway', 'pinch'], charm: 'beads',
+  ending: "The Moko Jumbie strides home over the J'ouvert crowd with mud on his stilts. He leans them on Tantie's porch and sleeps till next Carnival." };
 
 // Card ops (run in order by rules.js `runOps`):
 //   dmg (+hits, all, random)   damage to the target (or every / a random enemy); Might, Shaken and Salted apply
@@ -103,9 +104,9 @@ const ENEMIES = {
     moves: { pelt: { name: 'Pelt Stones', ops: [{ dmg: 4, hits: 3 }] }, bottle: { name: 'Back in the Bottle', ops: [{ guard: 10 }, { might: 2 }] } } },
   calf: { name: 'Rolling Calf', art: 'calf', hp: [48, 52], first: 'eyes', cycle: ['charge', 'charge', 'eyes'],
     moves: { charge: { name: 'Charge', ops: [{ dmg: 13 }] }, eyes: { name: 'Fiery Eyes', ops: [{ burn: 4 }, { guard: 8 }] } } },
-  lagahoo: { name: 'Lagahoo', art: 'lagahoo', hp: [88, 94], elite: true, first: 'shift', cycle: ['lash', 'coffin', 'lash', 'shift'],
+  lagahoo: { name: 'Lagahoo', art: 'lagahoo', hp: [88, 94], elite: true, first: 'shift', cycle: ['lash', 'coffin', 'lash', 'shift'], taunts: ['Chain and coffin, stilt-man!'],
     moves: { shift: { name: 'Shape-shift', ops: [{ might: 3 }] }, lash: { name: 'Chain Lash', ops: [{ dmg: 12 }] }, coffin: { name: 'Drag the Coffin', ops: [{ dmg: 8 }, { guard: 12 }] } } },
-  diablesse: { name: 'La Diablesse', art: 'diablesse', hp: [86, 90], elite: true, first: 'beckon', weights: { hoof: 0.4, dance: 0.4, beckon: 0.2 },
+  diablesse: { name: 'La Diablesse', art: 'diablesse', hp: [86, 90], elite: true, first: 'beckon', weights: { hoof: 0.4, dance: 0.4, beckon: 0.2 }, taunts: ['Come walk with me, handsome...'],
     moves: { beckon: { name: 'Beckon', ops: [{ addCard: ['lured', 2] }, { might: 1 }] }, hoof: { name: 'Hoof Kick', ops: [{ dmg: 16 }] }, dance: { name: 'Swirling Dance', ops: [{ dmg: 6, hits: 2 }] } } },
   soucouyant: { name: 'Soucouyant', art: 'soucouyant', hp: [170, 170], boss: true, saltX2: true, first: 'hex', cycle: ['claw', 'cackle', 'claw', 'hex'],
     moves: { hex: { name: 'Old Hex', ops: [{ salted: 2 }, { shaken: 1 }] }, claw: { name: 'Claw', ops: [{ dmg: 12 }] }, cackle: { name: 'Cackle', ops: [{ guard: 14 }, { might: 1 }] } },
@@ -117,6 +118,7 @@ const ENEMIES = {
 
 const ACT = {
   name: 'The Village Road', floors: 12,
+  dusk: ['The jumbies are bold on the roads tonight.', 'The jumbies are back, and angrier.'], // the act card: night 1, later nights
   early: [['douen', 'douen'], ['bird'], ['duppy']], // the first 3 fights
   normal: [['bacoo'], ['calf'], ['douen', 'bird'], ['duppy', 'duppy'], ['douen', 'douen', 'douen'], ['bird', 'duppy']],
   elites: [['lagahoo'], ['diablesse']],
@@ -126,8 +128,10 @@ const ACT = {
 // Folklore encounters (the ? on the map). Outcomes are ops for rules.js `eventOutcome`:
 // gold, hp (lose or heal), maxHp, charm, remove (pick a card to remove), upgrade (a random card), addCard, rareCard
 // (pick 1 of 3 rares), nextFight (statuses on the next fight's enemies), gamble: [chance, win, lose].
+// `talk`: [who (PEOPLE), what they say]; `pages`: the Folklore Book pages it unlocks.
 const EVENTS = {
-  papaBois: { title: 'Papa Bois', art: 'papaBois',
+  papaBois: { title: 'Papa Bois', art: 'papaBois', pages: ['papaBois'],
+    talk: ['papaBois', "Who walking through my forest this late? Speak up, and don't stare at my feet."],
     text: 'An old man with goat hooves and leaves in his beard blocks the path. The forest is his, and so are its animals.',
     options: [
       { label: 'Greet him: "Bonjour, vieux papa"', note: '+8 max HP', out: { maxHp: 8 } },
@@ -139,31 +143,141 @@ const EVENTS = {
       { label: 'Scatter it behind you', note: 'Enemies in your next fight start Shaken 2', out: { nextFight: { shaken: 2 } } },
       { label: 'Sell it at the market', note: '+40 gold', out: { gold: 40 } },
     ] },
-  anansi: { title: "Anansi's Bargain", art: 'anansi',
-    text: 'A spider with a man\'s grin drops on a thread. "A little trade, friend? Anansi always fair."',
+  anansi: { title: "Anansi's Bargain", art: 'anansi', pages: ['anansi'],
+    talk: ['anansi', 'A little trade, friend? Anansi always fair... mostly.'],
+    text: "A spider with a man's grin drops on a thread, right in front of your face.",
     options: [
       { label: 'Trade a card', note: 'Remove a card from your deck', out: { remove: true } },
       { label: 'Trade 50 gold', note: 'Get a random charm', need: { gold: 50 }, out: { gold: -50, charm: 'random' } },
       { label: 'Keep walking', note: 'Nothing happens', out: {} },
     ] },
-  wake: { title: 'Nine-Night', art: 'wake',
+  wake: { title: 'Nine-Night', art: 'wake', pages: ['wake'],
+    talk: ['wake', 'Come in, come in, the singing just starting. Eat something, child. The night long.'],
     text: 'Lamps and singing at a wake. Someone hands you a plate and pulls up a chair at the domino table.',
     options: [
       { label: 'Join the singing', note: 'Heal 15 HP', out: { hp: 15 } },
       { label: 'Play dominoes', note: 'Even odds: win 60 gold or lose 25', out: { gamble: [0.5, { gold: 60 }, { gold: -25 }] } },
     ] },
-  mamaDlo: { title: "Mama D'Glo", art: 'mamaDlo',
+  mamaDlo: { title: "Mama D'Glo", art: 'mamaDlo', pages: ['mamaDlo'],
+    talk: ['mamaDlo', 'Who come to trouble my river? The gold is for the greedy. The long way home is for the wise.'],
     text: 'A woman with an anaconda\'s tail rises from the river, gold bangles shining. Gold glints on the bank behind her.',
     options: [
       { label: 'Shoe in hand, walk home backwards', note: 'Upgrade a random card', out: { upgrade: true } },
       { label: 'Grab the gold', note: "+75 gold. Add River's Grudge (a curse) to your deck", out: { gold: 75, addCard: 'riverCurse' } },
     ] },
-  silkCotton: { title: 'The Silk Cotton Tree', art: 'tree',
-    text: 'Jumbies whisper from the roots of a giant silk cotton tree. They offer to teach you something old.',
+  silkCotton: { title: 'The Silk Cotton Tree', art: 'tree', pages: ['tree', 'devil'],
+    talk: ['tree', 'Come closer, little stilt-man. I could teach you something old... Just tell me your name first.'],
+    text: 'Jumbies whisper from the roots of a giant silk cotton tree. One voice is deeper than the rest.',
     options: [
       { label: 'Listen', note: 'Lose 8 HP. Pick a rare card', out: { hp: -8, rareCard: true } },
       { label: 'Hurry past', note: 'Nothing happens', out: {} },
     ] },
+};
+
+// ---------- Story (see ../jumbie-road-story.md). Every line is our own, written in the style. ----------
+// Who talks. Their portrait is assets/portraits/<key>.png once it's listed in PORTRAITS (until then the frame is blank).
+// The hero talks from the left, everyone else from the right.
+const PEOPLE = {
+  hero: { name: 'Moko Jumbie' },
+  anansi: { name: 'Anansi' },
+  soucouyant: { name: 'Soucouyant' },
+  lagahoo: { name: 'Lagahoo' },
+  diablesse: { name: 'La Diablesse' },
+  papaBois: { name: 'Papa Bois' },
+  mamaDlo: { name: "Mama D'Glo" },
+  wake: { name: 'Auntie at the wake' },
+  tree: { name: 'A voice in the roots' },
+};
+const PORTRAITS = []; // keys of PEOPLE whose assets/portraits/<key>.png exists
+
+// Scenes: [who, line]. `lines` play the first time, `again` (if any) every time after. A boss's or elite's scene is
+// keyed by its enemy key and plays when you first meet it; after that it speaks in a bubble (its taunts).
+const STORY = {
+  intro: { lines: [
+    ['anansi', 'Psst! Down here, tall man. Is me, Anansi. Sit a minute, let me tell you a story.'],
+    ['anansi', "Tonight is Dimanche Gras, the Sunday before Carnival. Every year the old mas walks the roads, so the jumbies stay in the bush and J'ouvert can come."],
+    ['anansi', 'But this year the Devil move into the big silk cotton tree, and he open up his Book.'],
+    ['anansi', "Every name written in that Book before the J'ouvert drums belong to him. Fill the Book, and morning never come."],
+    ['hero', 'Not while I standing on these stilts. Somebody have to walk the road.'],
+    ['anansi', 'Then walk, Moko Jumbie. Start on the village road. The Soucouyant waiting at the end, and she owe the Devil plenty.'],
+  ] },
+  soucouyant: { lines: [
+    ['soucouyant', 'Ah smell sweet blood on the road tonight...'],
+    ['hero', 'I know you, old lady. Your skin hanging behind the door, and you out flying as fire.'],
+    ['soucouyant', 'Every drop I take, I sell to the one in the silk cotton tree. Tonight he paying in names!'],
+    ['hero', 'Then I bring salt for your skin, and rice for your doorstep.'],
+    ['soucouyant', 'Hah! Come, stilt-man. Come let me taste you.'],
+  ] },
+  soucouyantBeaten: { lines: [
+    ['soucouyant', 'Aieee! Not the salt! My skin, I must get back in my skin!'],
+    ['hero', 'She drop something as she fly off. A page torn out of a big book... with every name in the village on it.'],
+    ['anansi', "So the Devil's Book is real. One page saved, Moko. The rest of it still open, somewhere in the night."],
+  ] },
+  dawn: {
+    lines: [
+      ['anansi', "Look east! J'ouvert morning coming over the hill, and every jumbie running back in the bush."],
+      ['anansi', 'The village keep its names one more night. Rest your stilts now, or walk the road again tonight?'],
+    ],
+    again: [['anansi', "J'ouvert again! You walking this road like you own it, tall man."]],
+  },
+  lagahoo: { lines: [
+    ['lagahoo', 'Chain and coffin, stilt-man. I drag the one... and you go fill the other.'],
+    ['hero', 'Change your shape all you want. From up here, I see you coming.'],
+  ] },
+  diablesse: { lines: [
+    ['diablesse', 'Such a tall, handsome man. Come walk with me a little way, off the road...'],
+    ['hero', 'I see the cow foot under that long skirt, madame. My shirt going inside out.'],
+  ] },
+};
+
+// The Folklore Book, narrated by Anansi: a page unlocks when you meet each one. `from` credits the islands, `lore` is
+// the story as it's told, `road` is how it plays here.
+const FOLKLORE = {
+  hero: { name: 'Moko Jumbie', art: 'hero', from: 'Trinidad and Tobago, from West African roots',
+    lore: "Carnival's stilt-walker, dressed in bright colours and standing high over the crowd. Moko is often said to be a West African guardian spirit, tall enough to see evil coming. Many say the spirit crossed the ocean with the enslaved ancestors to watch over them.",
+    road: 'That is you. Salt, Guard and Rhythm are your tools.' },
+  anansi: { name: 'Anansi', art: 'anansi', from: 'The Akan stories of Ghana, Jamaica, and across the Caribbean',
+    lore: 'The spider trickster, called Anancy in Jamaica. In the old tale he won all the stories in the world from Nyame, the Sky God, so every story is an Anansi story. This book too.',
+    road: 'His bargains always cost you something.' },
+  douen: { name: 'Douen', art: 'douen', from: 'Trinidad and Tobago, St Lucia',
+    lore: "The souls of children who died before they were baptised. Their feet point backwards and their faces hide under big straw hats. They call children's names to lead them into the forest, so parents won't call a child's name out loud near the bush at night.",
+    road: 'They come in pairs, and Calls Your Name leaves you Shaken.' },
+  bird: { name: 'Jumbie Bird', art: 'bird', from: 'Trinidad and Tobago, Guyana',
+    lore: 'A small owl whose call at night is said to warn that someone in the house will soon die.',
+    road: 'Its Death Omen Salts you, then it pecks. Guard up after the omen.' },
+  duppy: { name: 'Duppy', art: 'duppy', from: 'Jamaica',
+    lore: 'The spirit of a dead person that lingers after burial. Some duppies are harmless, some are cruel, and the old stories say a duppy can be sent to trouble someone.',
+    road: 'It drifts away to build Guard and Might. Hit it while it is close.' },
+  bacoo: { name: 'Bacoo', art: 'bacoo', from: 'Guyana',
+    lore: 'A tiny man kept in a bottle. Feed him milk and bananas and he brings his keeper money. Neglect him and he pelts the house with stones.',
+    road: 'Pelt Stones hits three times, so one big Guard stops all of it.' },
+  calf: { name: 'Rolling Calf', art: 'calf', from: 'Jamaica',
+    lore: 'A ghostly calf with fiery eyes that drags a clanking chain through the night. It is said to be the spirit of a wicked person, and it fears a tarred whip held in the left hand.',
+    road: 'After Fiery Eyes come two big Charges.' },
+  lagahoo: { name: 'Lagahoo', art: 'lagahoo', from: 'Trinidad and Tobago',
+    lore: 'A shape-shifter whose name comes from the French loup-garou, the werewolf. At night it can take any shape, and it drags chains and a coffin behind it.',
+    road: 'It gets stronger every time it shape-shifts, so end it fast.' },
+  diablesse: { name: 'La Diablesse', art: 'diablesse', from: 'Trinidad and Tobago, and the eastern Caribbean',
+    lore: "A beautiful woman in a long dress and a wide hat, with one cow's hoof hidden under her skirts. She leads men off lonely roads and into the bush. Turning your clothes inside out is said to break her spell.",
+    road: 'Beckon fills your hand with Lured cards. They are gone at the end of your turn.' },
+  soucouyant: { name: 'Soucouyant', art: 'soucouyant', from: 'Trinidad and Tobago, Dominica, Guadeloupe (Guyana and Jamaica call her Ole Higue)',
+    lore: 'An old woman by day. At night she sheds her skin and flies as a ball of fire to drink blood. Rice or sand at the door makes her stop and count every grain, and salt in her skin stops her putting it back on. Trinidad tells that she sells the blood to the demon in the silk cotton tree.',
+    road: 'Salt hurts her double. At half health she sheds her skin and burns.' },
+  papaBois: { name: 'Papa Bois', art: 'papaBois', from: 'Trinidad and Tobago',
+    lore: 'The keeper of the forest: an old man with goat hooves and leaves in his beard, who blows a horn to warn the animals of hunters. Greet him politely, "Bonjour, vieux papa", and never stare at his hooves.',
+    road: 'Greet him for max HP, or ask for his horn.' },
+  mamaDlo: { name: "Mama D'Glo", art: 'mamaDlo', from: 'Trinidad and Tobago',
+    lore: 'The mother of the water: half woman, half anaconda. She guards the rivers and punishes people who spoil them. To get away from her, take off your left shoe, turn it upside down and walk home backwards.',
+    road: 'Grab her gold and the river holds a grudge.' },
+  wake: { name: 'Nine-Night', art: 'wake', from: 'Jamaica, Trinidad and Tobago, and across the Caribbean',
+    lore: 'A wake that goes on for nine nights after a death, with hymns, food, dominoes and stories, to see the spirit safely on its way.',
+    road: 'Sing to heal, or try your luck at dominoes.' },
+  tree: { name: 'The Silk Cotton Tree', art: 'tree', from: 'Across the Caribbean',
+    lore: 'The giant ceiba. Taino, Kalinago and African beliefs all say the spirits of the dead live in its roots, and nobody cuts one down without first pouring rum and rice at its foot.',
+    road: 'Its whispers teach rare cards, for a price.' },
+  devil: { name: 'The Devil in the Tree', art: 'tree', cls: 'devil', from: 'Trinidad and Tobago',
+    lore: "Old Trinidad stories tell of a demon who lives in a silk cotton tree and buys the blood that soucouyants bring him. Some call him Bazil. At Carnival the devil mas puts the Devil at the head of a band of imps and beasts, with the Bookman writing names in his book.",
+    road: 'He is waiting at the end of the night. Not yet.' },
 };
 
 // Map, rewards, shop and score tuning.

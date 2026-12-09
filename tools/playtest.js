@@ -16,9 +16,13 @@ const check = (name, ok, detail = '') => {
 };
 const PHONE = { viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
-async function open(browser, options) {
+// story: play the story scenes as a first-time player; otherwise they count as already seen (dawn's short line still plays).
+async function open(browser, options, story = false) {
   const ctx = await browser.newContext(options);
-  await ctx.addInitScript(() => { window.jrSpeed = 0.05; }); // animations 20× faster
+  await ctx.addInitScript(story => { // animations 20× faster
+    window.jrSpeed = 0.05;
+    if (!story && !localStorage.getItem('jr-told')) localStorage.setItem('jr-told', '["intro","soucouyant","soucouyantBeaten","dawn","lagahoo","diablesse"]');
+  }, story);
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location()?.url ?? ''}`.trim()); });
@@ -28,7 +32,7 @@ async function open(browser, options) {
   const shot = file => page.screenshot({ path: path.join(out, file) }).catch(e => check(`screenshot ${file}`, false, e.message.split('\n')[0]));
   const view = () => page.evaluate(() => (jr.state === 'run' ? document.getElementById('stage').className.slice(2) : jr.state));
   // Idle: the jumbies are done and the new hand has finished flying in.
-  const idle = () => page.waitForFunction(() => !jr.busy && !document.getAnimations().some(a => a.playState === 'running' && a.effect?.target?.closest?.('#hand')), null, { timeout: 15000 });
+  const idle = () => page.waitForFunction(() => (!jr.busy || jr.state === 'talk') && !document.getAnimations().some(a => a.playState === 'running' && a.effect?.target?.closest?.('#hand')), null, { timeout: 15000 });
   return { ctx, page, errors, tap, shot, view, idle };
 }
 const visible = (page, id) => page.evaluate(i => !document.getElementById(i).hidden && !document.getElementById('ui').hidden, id);
@@ -39,6 +43,7 @@ async function act(T, seenViews, opts = {}) {
   await idle();
   const v = await view();
   seenViews.add(v);
+  if (v === 'talk') return tap('#talk'); // finishes the line, or moves on
   if (v === 'map') {
     const pick = await page.evaluate(seen => { // head for the nearest kind of room not seen yet
       const N = jr.run.map.nodes, wanted = n => ['shop', 'rest', 'event', 'chest'].includes(n.type) && !seen.includes(n.type);
@@ -74,7 +79,7 @@ async function act(T, seenViews, opts = {}) {
 }
 
 async function phone(browser) {
-  const T = await open(browser, PHONE), { page, tap, shot, view, idle, errors } = T;
+  const T = await open(browser, PHONE, true), { page, tap, shot, view, idle, errors } = T;
   const fitsWidth = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
   check('phone: opens on its own main menu', await visible(page, 'main'));
@@ -83,7 +88,19 @@ async function phone(browser) {
   await shot('phone-01-menu.png');
 
   await tap('#main [data-action=new]');
-  check('phone: New run opens the map', (await view()) === 'map');
+  const talk = () => page.evaluate(() => ({ state: jr.state, who: document.querySelector('#talkIn .nm')?.textContent, shown: document.querySelector('#talkIn .shown')?.textContent,
+    rest: document.querySelector('#talkIn .rest')?.textContent, done: document.getElementById('talk').classList.contains('done') }));
+  const t0 = await talk();
+  check('phone: a first run opens with Anansi telling the story in the talk box', t0.state === 'talk' && t0.who === 'Anansi', JSON.stringify(t0));
+  await tap('#talk');
+  const t1 = await talk();
+  check('phone: a tap shows the whole line, with the arrow to go on', t1.done && !t1.rest && /Anansi/.test(t1.shown), JSON.stringify(t1));
+  await shot('phone-01b-story.png');
+  await tap('#talk');
+  check('phone: the next tap goes to the next line', (await talk()).shown !== t1.shown);
+  await tap('#talkSkip');
+  check('phone: Skip ends the story and opens the map', (await view()) === 'map');
+  check('phone: Anansi and the Moko Jumbie are in the Folklore Book', await page.evaluate(() => JSON.parse(localStorage.getItem('jr-book')).join() === 'hero,anansi'));
   const starts = await page.locator('.node.can').count();
   check('phone: the map offers at least two ways to start, and the Soucouyant at the top', starts >= 2 && (await page.locator('.node.boss').count()) === 1, `${starts} starts`);
   check('phone: the map fits the width', await fitsWidth());
@@ -209,7 +226,21 @@ async function phone(browser) {
   check('phone: a lost run is no longer saved', !over.saved);
   await shot('phone-08-over.png');
   await tap('#over [data-action=again]');
-  check('phone: Play again starts a new run on night 1', (await view()) === 'map' && (await page.evaluate(() => jr.run.night === 1 && jr.run.score === 0)));
+  check('phone: Play again starts a new run on night 1, without the story again', (await view()) === 'map' && (await page.evaluate(() => jr.run.night === 1 && jr.run.score === 0)));
+
+  // The Folklore Book, from the main menu.
+  await tap('#pauseBtn');
+  await tap('#pause [data-action=menu]');
+  const bk = await page.evaluate(() => document.getElementById('bookBtn').textContent);
+  check('phone: the menu shows how much of the Folklore Book you found', /Folklore Book \((\d+)\/15\)/.test(bk) && Number(bk.match(/\((\d+)/)[1]) >= 8, bk);
+  await tap('#bookBtn');
+  await shot('phone-09-book.png');
+  await tap('#book [data-page="soucouyant"]');
+  const pg = await page.evaluate(() => document.querySelector('#book .page')?.textContent ?? '');
+  check('phone: a Folklore Book page tells the story and credits the islands', /Soucouyant/.test(pg) && /Trinidad/.test(pg) && /On the road/.test(pg), pg.slice(0, 80));
+  await shot('phone-10-page.png');
+  await tap('#book [data-action=back]');
+  check('phone: Back from the book returns to the menu', await visible(page, 'main'));
   check('phone: no page errors', !errors.length, errors.slice(0, 3).join(' | '));
   await T.ctx.close();
 }

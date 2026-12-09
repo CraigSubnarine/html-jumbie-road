@@ -226,6 +226,41 @@
   #tip.hit { animation: shake .3s; }
   #tip .why { display: block; color: #a0500a; } #tip .kw { display: block; margin-top: 4px; font-size: .78rem; font-weight: 600; }
 
+  /* Story: who's talking, with their portrait in a gold frame (assets/portraits/<who>.png; blank until it exists). */
+  #talk { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+    padding: 12px 10px max(14px, env(safe-area-inset-bottom)); background: linear-gradient(rgb(10 8 30 / 0) 35%, rgb(10 8 30 / .8)); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #talkSkip { align-self: flex-end; min-height: 40px; padding: 0 16px; margin: 0 max(0px, calc(50% - 310px)) 6px 0; font-size: .9rem; }
+  #talkIn { width: 100%; max-width: 620px; animation: talkin .18s ease-out; }
+  @keyframes talkin { from { transform: translateY(12px); opacity: 0; } }
+  .talkbox { display: flex; align-items: flex-start; gap: 8px; width: 100%; max-width: 620px; margin: 6px auto; text-align: left; }
+  .talkbox.right { flex-direction: row-reverse; }
+  .talkbox .face { flex: none; width: 84px; height: 84px; border-radius: 10px; border: 3px solid var(--gold); overflow: hidden;
+    background: radial-gradient(circle at 50% 35%, #6a5cb8, #2a2460 80%); box-shadow: inset 0 0 0 2px #1c1228, 0 4px 12px #000a; }
+  .talkbox .face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .talkbox .say { flex: 1; position: relative; min-height: 84px; padding: 7px 12px 12px; border-radius: 12px; background: #fff3e0; border: 3px solid #1c1228; box-shadow: 0 0 0 2px var(--gold), 0 4px 12px #000a; }
+  .talkbox .nm { display: block; font: 1rem/1.2 "Lilita One", sans-serif; letter-spacing: .03em; color: #a0500a; }
+  .talkbox .say p { margin: 2px 0 0; color: #2a1020; font-weight: 700; font-size: .95rem; line-height: 1.32; }
+  .talkbox .rest { visibility: hidden; }
+  .talkbox .more { position: absolute; right: 10px; bottom: 5px; border: 7px solid transparent; border-top-color: #a0500a; border-bottom: 0; visibility: hidden; }
+  #talk.done .more { visibility: visible; animation: more .6s infinite alternate; }
+  @keyframes more { to { transform: translateY(3px); } }
+  /* The act card at dusk. */
+  .actcard { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 14px 26px; border-radius: 18px; background: rgb(22 18 60 / .85); border: 2px solid var(--line);
+    text-align: center; white-space: nowrap; box-shadow: 0 10px 30px #000a; animation: actcard 2.8s ease-out both; }
+  .actcard small { display: block; font: .95rem "Lilita One", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .actcard b { display: block; font: 2.3rem/1.1 "Lilita One", sans-serif; color: var(--gold); text-shadow: 0 3px 0 #5a2a10; }
+  .actcard span { display: block; margin-top: 4px; font-weight: 800; }
+  @keyframes actcard { 0% { opacity: 0; transform: translate(-50%, -38%); } 14%, 76% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; transform: translate(-50%, -54%); } }
+  /* The Folklore Book: a grid of pages, then one page. */
+  .pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 8px 0; }
+  .pg { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 8px; min-height: 0; font-size: .78rem; line-height: 1.15; }
+  .pg .pic { display: grid; place-items: center; width: 60px; height: 70px; margin: 0; filter: none; }
+  .pg.locked { opacity: .55; } .pg.locked .pic { font: 2rem "Lilita One", sans-serif; color: var(--muted); }
+  .pic.devil { filter: drop-shadow(0 0 10px #ff3a3a) saturate(1.6); }
+  .page { text-align: left; } .page .pic { margin: 0 auto 6px; } .page h3 { font: 1.6rem "Lilita One", sans-serif; color: var(--gold); text-align: center; margin: 0; }
+  .page .from { text-align: center; color: #9ad0ff !important; font-weight: 800; font-size: .86rem; }
+  .page p { color: var(--text) !important; } .page .road { color: var(--muted) !important; }
+
   /* Menus: plain HTML over the game. */
   #ui { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgb(20 18 54 / .72); backdrop-filter: blur(3px); }
   #ui[hidden], .screen[hidden], [hidden] { display: none !important; }
@@ -292,6 +327,7 @@
 <div id="fx"></div>
 <div id="toast" hidden></div>
 <div id="tip" hidden></div>
+<div id="talk" hidden><button id="talkSkip">Skip</button><div id="talkIn"></div></div>
 
 <div id="ui">
   <section class="screen" id="main">
@@ -303,6 +339,7 @@
     <button class="primary" data-action="new" id="newBtn">New run</button>
     <button data-action="daily" id="dailyBtn">Daily road</button>
     <div class="pair"><button data-action="board">Leaderboard</button><button data-action="settings">Settings</button></div>
+    <button data-action="book" id="bookBtn">Folklore Book</button>
     <button data-action="howto">How to play</button>
     <button class="signin" data-action="signin" hidden>Sign in with Google</button>
     <p class="hint signin" hidden>Sign in to post your scores to the leaderboard.</p>
@@ -352,6 +389,12 @@
     <p id="deckNote"></p>
     <div class="cards" id="deckCards"></div>
     <button class="primary" data-action="closeDeck">Close</button>
+  </section>
+
+  <section class="screen wide" id="book" hidden>
+    <h2>FOLKLORE BOOK</h2>
+    <div id="bookBody"></div>
+    <button class="primary" data-action="back">Back</button>
   </section>
 
   <section class="screen" id="board" hidden>
