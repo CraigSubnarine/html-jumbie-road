@@ -254,6 +254,16 @@ async function phone(browser) {
   check("phone: the Robber fights as himself, starting with Boast 2 from his hat, and no Rhythm pips", rf.who === 'Midnight Robber' && rf.boast === '2' && rf.pips, JSON.stringify(rf));
   await shot('phone-09-robber.png');
 
+  // His two power cards each put a chip under him (both once crashed the fight screen, freezing the game).
+  const errs0 = errors.length;
+  await page.evaluate(() => { const C = jr.C; C.draw.push(...C.hand); C.hand = [{ uid: 900, id: 'drumTalk', up: false }, { uid: 901, id: 'kingRoad', up: false }, C.draw.shift()]; C.p.beats = 9; render(); });
+  for (let n = 0; n < 2; n++) { await tap('#hand [data-hand="0"]'); await tap('#hand [data-hand="0"]'); await idle(); }
+  const pw = await page.evaluate(() => ({ chips: document.querySelectorAll('#u-p .st.pow').length, hand: jr.C.hand.map(c => c.id).join(), powers: Object.keys(jr.C.p.powers).join() }));
+  await tap('#hand [data-hand="0"]');
+  const powLifted = await page.evaluate(() => !!document.querySelector('#hand .card.sel'));
+  check("phone: the Robber's powers show as chips and the fight carries on", pw.chips === 2 && pw.powers === 'drum,king' && powLifted && errors.length === errs0, JSON.stringify({ ...pw, lifted: powLifted, errors: errors.slice(errs0) }));
+  await shot('phone-09-robber-powers.png');
+
   // The Folklore Book, from the main menu.
   await tap('#pauseBtn');
   await tap('#pause [data-action=menu]');

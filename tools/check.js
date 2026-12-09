@@ -26,6 +26,14 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check('a saved run restarts its fight the same way', JSON.stringify([fa.enemies.map(e => e.hp), fa.hand]) === JSON.stringify([fs2.enemies.map(e => e.hp), fs2.hand]));
 }
 
+// --- Every card and power has an icon (a missing one crashed the fight screen) ---
+{
+  const missing = [...Object.entries(CARDS), ...Object.entries(POWERS)].filter(([, d]) => !ICON[d.icon] && !PIC[d.icon]).map(([k]) => k);
+  const unpowered = Object.values(CARDS).flatMap(d => d.ops ?? []).filter(o => o.power && !POWERS[o.power[0]]).map(o => o.power[0]);
+  check('every card and power has an icon', !missing.length, missing.join(' '));
+  check('every power card has a power entry', !unpowered.length, unpowered.join(' '));
+}
+
 // --- Maps ---
 {
   let bad = [];

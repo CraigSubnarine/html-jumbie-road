@@ -426,7 +426,7 @@ function unitHtml(u, aiming = false, aimed = false) {
   const p = u.isPlayer, d = !p && ENEMIES[u.key];
   const cls = ['unit', p ? 'hero' : '', d?.elite ? 'elite' : '', d?.boss ? 'boss' : '', d?.flat ? 'flat' : '', u.dead ? 'dead' : '', aiming && !u.dead && !p ? 'target' : '', aimed ? 'aim' : ''].join(' ');
   const sts = STS.filter(([k]) => u.st[k] > 0).map(([k, icon]) => `<span class="st ${k}">${ICON[icon]}${u.st[k]}</span>`).join('')
-    + (p ? Object.entries(u.powers).map(([k, n]) => `<span class="st pow">${ICON[CARDS[k === 'band' ? 'steelBand' : k].icon]}${n}</span>`).join('')
+    + (p ? Object.entries(u.powers).map(([k, n]) => `<span class="st pow">${ICON[POWERS[k].icon] ?? PIC[POWERS[k].icon]}${n}</span>`).join('')
       : u.held?.length ? `<span class="st held">${ICON.deck}${u.held.length}</span>` : ''); // a grabbing hand shows how many of your cards it holds
   const H = heroOf(run);
   return `<button class="${cls} ${p && paysOut(C) ? 'pay' : ''}" id="u-${p ? 'p' : u.i}" data-unit="${p ? 'p' : u.i}" aria-label="${p ? H.name : u.name}">

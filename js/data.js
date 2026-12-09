@@ -90,13 +90,13 @@ const CARDS = {
 
 // Lasting effects from power cards. n = their strength (stacks if played twice).
 const POWERS = {
-  spirit:    { name: 'Carnival Spirit', text: n => `Each turn: Might +${n}` },
-  section:   { name: 'Rhythm Section', text: n => `3rd card each turn: Guard ${n}` },
-  blessing:  { name: "Moko's Blessing", text: n => `Each turn: Guard ${n}` },
-  band:      { name: 'Steel Band', text: n => `Each card played: Deal ${n} to a random jumbie` },
-  fireDance: { name: 'Fire Dance', text: () => 'Burn never goes down' },
-  drum:      { name: 'Thunder Is My Drum', text: n => `Each turn: Boast +${n}` },
-  king:      { name: 'King of the Road', text: () => 'Boast pays out at 3' },
+  spirit:    { icon: 'spirit', name: 'Carnival Spirit', text: n => `Each turn: Might +${n}` },
+  section:   { icon: 'note', name: 'Rhythm Section', text: n => `3rd card each turn: Guard ${n}` },
+  blessing:  { icon: 'spirit', name: "Moko's Blessing", text: n => `Each turn: Guard ${n}` },
+  band:      { icon: 'note', name: 'Steel Band', text: n => `Each card played: Deal ${n} to a random jumbie` },
+  fireDance: { icon: 'fire', name: 'Fire Dance', text: () => 'Burn never goes down' },
+  drum:      { icon: 'drum', name: 'Thunder Is My Drum', text: n => `Each turn: Boast +${n}` },
+  king:      { icon: 'crown', name: 'King of the Road', text: () => 'Boast pays out at 3' },
 };
 
 // What each keyword means, shown when you lift a card that uses it.
