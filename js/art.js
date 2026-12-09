@@ -11,6 +11,18 @@ const eyes = (x1, y1, x2, y2, c = '#ffd84a', r = 3.2) =>
   `<circle class="glow" cx="${x1}" cy="${y1}" r="${r}" fill="${c}"/><circle class="glow" cx="${x2}" cy="${y2}" r="${r}" fill="${c}"/>`;
 const svg = (body, vb = '0 0 100 120') => `<svg viewBox="${vb}" preserveAspectRatio="xMidYMax meet" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`; // feet on the ground
 
+// The Three-Foot Horse without its rider: one front leg, two back, and a puff of poison breath.
+const HORSE = `
+    ${limb('M84 64 Q98 72 95 96', '#3a3058', 4)}${limb('M86 66 Q94 80 90 100', '#3a3058', 3)}
+    ${limb('M36 80 L33 109', '#5a6890', 7)}${limb('M70 82 L68 109 M81 80 L85 109', '#5a6890', 7)}
+    <g fill="#241a30"><rect x="28.5" y="107" width="9" height="6" rx="1"/><rect x="63.5" y="107" width="9" height="6" rx="1"/><rect x="80.5" y="107" width="9" height="6" rx="1"/></g>
+    <g ${O}><ellipse cx="60" cy="70" rx="28" ry="15" fill="#5a6890"/>
+      <path d="M40 64 L26 38 Q22 30 14 33 L5 44 Q5 51 12 51 L20 49 L32 76 Z" fill="#5a6890"/>
+      <path d="M21 34 L23 25 L28 33 Z" fill="#5a6890"/></g>
+    <path d="M27 35 Q35 44 39 62 Q42 52 37 44 Q33 36 27 35 Z" fill="#2a2440"/>
+    <circle class="glow" cx="16" cy="40" r="2.8" fill="#ff4a3a"/><circle cx="8" cy="47" r="1.2" fill="${LINE}"/>
+    <g fill="#9ae07a" opacity=".55"><circle cx="3" cy="54" r="3.4"/><circle cx="8" cy="59" r="2.2"/><circle cx="1" cy="61" r="1.6"/></g>`;
+
 const ART = {
   // The hero: a Moko Jumbie in full Carnival colour (warm reds, gold and green: never mistaken for a jumbie).
   hero: svg(`
@@ -169,6 +181,142 @@ const ART = {
     <path d="M50 100 Q30 96 34 76 Q38 64 46 60 Q46 72 54 72 Q52 58 62 50 Q74 70 68 86 Q64 100 50 100 Z" fill="#ffd84a"/>
     ${eyes(44, 80, 58, 80, INK, 3.4)}`),
 
+  // The Three-Foot Horse: a blue-grey duppy horse on three legs, red-eyed, poison breath. `horse` has the Whooping Boy
+  // on its back; `horse2` is after he falls off.
+  horse: svg(HORSE + `
+    ${limb('M56 64 L50 76', SKIN, 3)}
+    <g ${O}><path d="M50 51 Q58 47 66 51 L64 65 L52 65 Z" fill="#e8e0d0"/><circle cx="58" cy="41" r="7" fill="${SKIN}"/></g>
+    <path d="M51 39 Q52 32 58 33 Q64 32 65 39 Q61 35 58 36 Q55 35 51 39 Z" fill="${LINE}"/>
+    ${limb('M53 54 L42 50 M63 54 L68 42', SKIN, 3)}
+    <ellipse cx="58" cy="45.5" rx="2" ry="2.4" fill="${LINE}"/>
+    ${eyes(55.5, 40, 60.5, 40, '#bff27a', 1.4)}
+    <path d="M70 34 Q74 31 75 26 M72 39 Q78 37 81 33" stroke="#fff6e0" stroke-width="1.6" fill="none" stroke-linecap="round"/>`),
+  horse2: svg(HORSE),
+  // The Whooping Boy: a duppy child in a ragged shirt, hands cupped round his mouth.
+  boy: svg(`
+    <circle cx="50" cy="70" r="40" fill="#bff27a" opacity=".07"/>
+    ${limb('M45 92 L43 111 M55 92 L57 111', SKIN, 4.5)}
+    <g ${O}><ellipse cx="42" cy="113" rx="5" ry="2.6" fill="${SKIN}"/><ellipse cx="58" cy="113" rx="5" ry="2.6" fill="${SKIN}"/>
+      <path d="M37 62 Q50 56 63 62 L65 95 L59 91 L54 96 L49 91 L44 96 L35 93 Z" fill="#e8e0d0"/>
+      <circle cx="50" cy="43" r="12" fill="${SKIN}"/></g>
+    <path d="M38 40 Q40 29 50 30 Q60 29 62 40 Q56 34 50 35 Q44 34 38 40 Z" fill="${LINE}"/>
+    ${limb('M40 66 L33 56 L44 50 M60 66 L67 56 L56 50', SKIN, 3.5)}
+    <ellipse cx="50" cy="50" rx="3" ry="3.6" fill="${LINE}"/>
+    ${eyes(45, 41, 55, 41, '#bff27a', 2)}
+    <path d="M67 34 Q73 30 74 23 M71 41 Q79 39 83 32 M33 34 Q27 30 26 23" stroke="#fff6e0" stroke-width="1.8" fill="none" stroke-linecap="round"/>`),
+
+  // Massacooraman: a huge, hairy river giant rising out of the water, claws up.
+  massa: svg(`
+    ${limb('M24 62 Q8 58 9 40 M76 62 Q92 58 91 40', '#5a4a34', 9)}
+    <g ${O} fill="#6a5a40"><path d="M3 40 L5 28 L9 36 L12 26 L14 37 L18 30 L16 44 Q9 48 3 40 Z"/>
+      <path d="M97 40 L95 28 L91 36 L88 26 L86 37 L82 30 L84 44 Q91 48 97 40 Z"/></g>
+    <path d="M16 112 Q12 62 30 42 Q50 24 70 42 Q88 62 84 112 Z" fill="#5a4a34" ${O}/>
+    <path d="M30 48 Q26 72 28 100 M40 40 Q35 70 38 104 M60 40 Q65 70 62 104 M70 48 Q74 72 72 100 M50 34 Q47 44 50 50" stroke="#3e6a2e" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <path d="M35 54 Q50 46 65 54 L63 66 Q50 72 37 66 Z" fill="#241a12"/>
+    ${eyes(43, 58, 57, 58, '#ffd23a', 3)}
+    <path d="M40 70 L60 70 L57 77 L54 72 L50 78 L46 72 L43 77 Z" fill="#fff6e0" ${O} stroke-width="1.2"/>
+    <path d="M0 96 Q12 90 25 96 T50 96 T75 96 T100 96 L100 120 L0 120 Z" fill="#2f6fb0" opacity=".93"/>
+    <path d="M6 103 Q14 99 22 103 M40 108 Q50 104 60 108 M74 103 Q82 99 92 103" stroke="#8ac8ff" stroke-width="1.8" fill="none" stroke-linecap="round"/>`),
+
+  // The Lusca: a shark's head over an octopus's arms, rising out of a blue hole.
+  lusca: svg(`
+    ${limb('M34 84 Q16 90 12 104 Q10 113 19 112', '#8a4a9a', 7)}${limb('M66 84 Q84 90 88 104 Q90 113 81 112', '#8a4a9a', 7)}
+    ${limb('M44 90 Q38 104 28 112', '#8a4a9a', 7)}${limb('M56 90 Q62 104 72 112', '#8a4a9a', 7)}
+    <g fill="#e8c0f0"><circle cx="16" cy="100" r="1.6"/><circle cx="21" cy="93" r="1.6"/><circle cx="84" cy="100" r="1.6"/><circle cx="79" cy="93" r="1.6"/>
+      <circle cx="38" cy="104" r="1.6"/><circle cx="62" cy="104" r="1.6"/></g>
+    <g ${O}><path d="M46 36 Q52 18 66 10 Q60 24 62 40 Z" fill="#4a6a8a"/><path d="M20 90 Q16 50 50 30 Q84 50 80 90 Z" fill="#5a7a9a"/></g>
+    <path d="M30 90 Q28 70 50 64 Q72 70 70 90 Z" fill="#c8d4e0"/>
+    <path d="M24 56 L28 62 M22 62 L26 68 M76 56 L72 62 M78 62 L74 68" stroke="${LINE}" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M33 66 Q50 80 67 66 L64 74 Q50 86 36 74 Z" fill="${LINE}"/>
+    <path d="M36 70 L39 75 L42 71 L45 77 L48 72 L51 78 L54 72 L57 77 L60 71 L63 75" stroke="#fff6e0" stroke-width="1.6" fill="none" stroke-linejoin="round"/>
+    ${eyes(37, 52, 63, 52, '#7af2e0', 3.2)}
+    <path d="M0 106 Q12 101 25 106 T50 106 T75 106 T100 106 L100 120 L0 120 Z" fill="#1f5a9a" opacity=".85"/>
+    <g fill="none" stroke="#bfe0ff" stroke-width="1.4"><circle cx="8" cy="96" r="2.4"/><circle cx="92" cy="90" r="3"/><circle cx="88" cy="80" r="1.8"/></g>`),
+  // One of the Lusca's hands: a purple arm curling up out of the water.
+  tentacle: svg(`
+    ${limb('M50 116 Q32 94 44 72 Q56 52 42 36 Q34 26 44 20 Q52 16 56 24', '#8a4a9a', 10)}
+    <g fill="#e8c0f0"><circle cx="40" cy="92" r="2"/><circle cx="44" cy="80" r="2"/><circle cx="52" cy="66" r="2"/><circle cx="50" cy="52" r="2"/><circle cx="42" cy="42" r="1.8"/></g>
+    <path d="M0 106 Q12 101 25 106 T50 106 T75 106 T100 106 L100 120 L0 120 Z" fill="#1f5a9a" opacity=".85"/>`),
+
+  // Hupia: a pale spirit of the dead with bat wings and no navel, holding a guava.
+  hupia: svg(`
+    <g ${O}><path d="M44 60 L6 40 Q11 54 5 63 Q16 62 18 73 Q26 66 32 75 Q36 66 44 70 Z" fill="#4a3a6a"/>
+      <path d="M56 60 L94 40 Q89 54 95 63 Q84 62 82 73 Q74 66 68 75 Q64 66 56 70 Z" fill="#4a3a6a"/></g>
+    <path d="M42 62 L14 46 M40 64 L20 62 M58 62 L86 46 M60 64 L80 62" stroke="#2e2244" stroke-width="1.6"/>
+    ${limb('M45 96 L44 112 M55 96 L56 112', '#a8a0c8', 4)}
+    <g ${O}><path d="M40 58 Q50 52 60 58 L62 96 Q50 102 38 96 Z" fill="#a8a0c8"/>
+      <path d="M40 38 L35 23 L46 33 Z M60 38 L65 23 L54 33 Z" fill="#a8a0c8"/><circle cx="50" cy="44" r="12" fill="#a8a0c8"/></g>
+    ${limb('M42 64 L52 80 M58 64 L60 76', '#a8a0c8', 3)}
+    <g ${O}><circle cx="57" cy="80" r="6" fill="#9ad05a"/></g><circle cx="57" cy="80" r="2.6" fill="#ff8a9a"/>
+    ${eyes(45, 44, 55, 44, '#ff7a9a', 2.4)}
+    <path d="M46 51 L47.5 55 L49 51 Z M51 51 L52.5 55 L54 51 Z" fill="#fff6e0"/>`),
+
+  // Ti Bolom: a tiny child spirit in a nightgown, crying, little horns.
+  bolom: svg(`
+    <circle cx="50" cy="90" r="26" fill="#bff27a" opacity=".1"/>
+    ${limb('M45 104 L44 113 M55 104 L56 113', '#6a4a3a', 3.5)}
+    <g ${O}><path d="M40 60 L38 52 L45 57 Z M60 60 L62 52 L55 57 Z" fill="#c8303a"/>
+      <path d="M40 82 Q50 76 60 82 L63 106 L37 106 Z" fill="#e8e0d0"/><circle cx="50" cy="70" r="13" fill="#6a4a3a"/></g>
+    ${limb('M41 86 L34 95 M59 86 L66 95', '#6a4a3a', 3)}
+    ${eyes(45, 68, 55, 68, '#bff27a', 2.6)}
+    <path d="M44.5 72 Q43.5 76 44.5 80 M55.5 72 Q56.5 76 55.5 80" stroke="#8ac8ff" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <path d="M46 76 Q50 73 54 76 Q50 80.5 46 76 Z" fill="${LINE}"/>`),
+
+  // The Saapin: a woman in a green and gold sari, her black hair down to her waist.
+  saapin: svg(`
+    <path d="M36 32 Q27 62 30 98 L70 98 Q73 62 64 32 Z" fill="#1a1428" ${O}/>
+    <g ${O}><path d="M40 52 L60 52 L66 76 L75 112 L25 112 L34 76 Z" fill="#2a8a5a"/></g>
+    <path d="M27 106 L73 106" stroke="#ffd23a" stroke-width="3"/>
+    <path d="M59 53 Q46 66 36 82" stroke="#ffd23a" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+    ${limb('M42 56 L31 75 M58 56 L69 71', SKIN)}
+    <g fill="none" stroke="#ffd23a" stroke-width="1.8"><circle cx="31" cy="75" r="2.6"/><circle cx="69" cy="71" r="2.6"/></g>
+    <circle cx="50" cy="40" r="10" fill="${SKIN}" ${O}/>
+    <path d="M39 39 Q40 28 50 28 Q60 28 61 39 Q56 33 50 33 Q44 33 39 39 Z" fill="#1a1428"/>
+    ${eyes(46, 40, 54, 40, '#7af27a', 1.9)}
+    <path d="M47 45 Q50 47 53 45" stroke="${LINE}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`),
+  // Her cobra: coiled, hood spread.
+  cobra: svg(`
+    <g ${O}><ellipse cx="50" cy="108" rx="32" ry="8" fill="#5a7a30"/><ellipse cx="50" cy="100" rx="23" ry="7" fill="#6a8a3a"/></g>
+    ${limb('M56 98 Q68 80 53 66 Q43 56 50 46', '#7a9a44', 11)}
+    <path d="M60 92 Q64 82 58 74" stroke="#d8e0a0" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="3 3"/>
+    <g ${O}><path d="M50 20 Q28 28 33 52 Q42 61 50 58 Q58 61 67 52 Q72 28 50 20 Z" fill="#7a9a44"/></g>
+    <path d="M42 44 Q50 52 58 44" stroke="#2e3a14" stroke-width="2.2" fill="none"/>
+    <g fill="none" stroke="#2e3a14" stroke-width="1.8"><circle cx="42" cy="42" r="2.6"/><circle cx="58" cy="42" r="2.6"/></g>
+    <ellipse cx="50" cy="30" rx="8" ry="7" fill="#8aaa54" ${O}/>
+    ${eyes(46.5, 29, 53.5, 29, '#ffd23a', 1.6)}
+    <path d="M50 37 L50 43 L48 46 M50 43 L52 46" stroke="#e8344a" stroke-width="1.4" fill="none" stroke-linecap="round"/>`),
+
+  // The Fair Maid: golden-haired and fish-tailed, on a rock in the river, combing with a golden comb.
+  fairMaid: svg(`
+    <path d="M12 112 Q14 88 38 84 Q68 82 86 96 Q92 106 88 112 Z" fill="#5a5a6a" ${O}/>
+    ${limb('M50 88 Q70 98 80 86 Q86 78 84 70', '#2aa08a', 10)}
+    <path d="M84 70 L76 58 L84 63 L93 56 Z" fill="#2aa08a" ${O}/>
+    <path d="M58 92 Q61 89 64 92 M66 93 Q69 90 72 93 M74 89 Q77 86 80 89" stroke="#7af2d0" stroke-width="1.4" fill="none"/>
+    <path d="M37 40 Q29 64 35 88 L45 88 Q41 64 45 46 Z M63 40 Q71 64 65 88 L55 88 Q59 64 55 46 Z" fill="#e8c860" ${O}/>
+    <g ${O}><path d="M41 60 Q50 54 59 60 L57 90 L43 90 Z" fill="#e0b890"/></g>
+    <path d="M43 66 Q50 70 57 66" stroke="#fff6e0" stroke-width="2" fill="none"/>
+    ${limb('M43 63 L35 78', '#e0b890', 3.5)}${limb('M57 62 L67 51 L64 41', '#e0b890', 3.5)}
+    <rect x="58" y="33" width="13" height="5" rx="1" fill="#ffd23a" ${O} transform="rotate(-25 64 36)"/>
+    <circle cx="50" cy="44" r="10" fill="#e0b890" ${O}/>
+    <path d="M39 44 Q38 32 50 31 Q62 32 61 44 Q56 36 50 37 Q44 36 39 44 Z" fill="#e8c860"/>
+    ${eyes(46, 44, 54, 44, '#7af2e0', 1.9)}
+    <path d="M47 49 Q50 51 53 49" stroke="${LINE}" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+    <path d="M0 104 Q15 99 30 104 T60 104 T90 104 L100 104 L100 120 L0 120 Z" fill="#2f6fb0" opacity=".9"/>`),
+
+  // The Chickcharney: a red-eyed little owl creature with three toes, on a pine branch.
+  chick: svg(`
+    ${limb('M58 90 Q72 104 68 118', '#6a5030', 4)}
+    ${limb('M2 104 L98 98', '#6a4a2a', 5)}
+    <path d="M12 103 L6 93 M12 103 L17 92 M84 99 L78 89 M84 99 L90 89 M28 102 L24 93" stroke="#3a7a3a" stroke-width="2" stroke-linecap="round"/>
+    <g ${O}><path d="M38 34 L33 20 L45 29 Z M62 34 L67 20 L55 29 Z" fill="#8a6a3a"/>
+      <path d="M31 64 Q22 84 34 96 Z M69 64 Q78 84 66 96 Z" fill="#6a5030"/>
+      <ellipse cx="50" cy="72" rx="19" ry="25" fill="#8a6a3a"/><circle cx="50" cy="44" r="16" fill="#8a6a3a"/></g>
+    <ellipse cx="50" cy="46" rx="13" ry="10.5" fill="#d9b98a"/>
+    <path d="M44 72 L46 75 L48 72 M52 72 L54 75 L56 72 M45 82 L47 85 L49 82 M51 82 L53 85 L55 82" stroke="#d9b98a" stroke-width="1.6" fill="none"/>
+    ${eyes(44, 45, 56, 45, '#ff3a3a', 4.4)}<circle cx="44" cy="45" r="1.6" fill="${LINE}"/><circle cx="56" cy="45" r="1.6" fill="${LINE}"/>
+    <path d="M47.5 51 L52.5 51 L50 56 Z" fill="#f0a830" ${O} stroke-width="1.2"/>
+    <path d="M44 95 L41 101 M44 95 L44 101 M44 95 L47 101 M56 95 L53 101 M56 95 L56 101 M56 95 L59 101" stroke="#f0a830" stroke-width="2.2" stroke-linecap="round"/>`),
+
   // Event pictures (wide)
   papaBois: svg(`
     <g fill="${INK}"><path d="M40 112 L42 60 Q42 40 56 38 Q70 40 70 60 L72 112 L64 112 L60 90 L54 112 Z"/>
@@ -211,6 +359,8 @@ const ART = {
 };
 
 // Small glyphs for cards, charms, map rooms and intents (24×24, drawn in currentColor).
+ART.douen2 = ART.douen.replaceAll('#7aa070', '#8a6ac0').replaceAll('#55784c', '#5a3a90'); // Chapter 2's calling douens, in purple
+
 const g = body => `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 const ICON = {
   kick: g('<path d="M8 3 L10 13 L19 15 L19 19 L7 19 L5 13"/>'),

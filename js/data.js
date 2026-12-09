@@ -10,7 +10,7 @@ const HEROES = {
     ending: "The Moko Jumbie strides home over the J'ouvert crowd with mud on his stilts. He leans them on Tantie's porch and sleeps till next Carnival." },
   robber: { name: 'Midnight Robber', role: 'The Talker', art: 'robber', hp: 66, beats: 3, draw: 5, charm: 'hat', rob: 5,
     deck: ['capGun', 'capGun', 'capGun', 'capGun', 'cape', 'cape', 'cape', 'cape', 'bigTalk', 'bigTalk'],
-    unlock: 'soucouyantBeaten', locked: 'Beat the Soucouyant to unlock him.',
+    unlock: ['soucouyantBeaten', 'horseBeaten'], locked: 'Finish Chapter 1 (beat its boss) to unlock him.',
     blurb: 'Boast, then pay out: at 5, your next attack deals double and Shakes every jumbie. Each killing blow robs 5 gold.',
     ending: 'The Midnight Robber walks home at sunrise, whistle blowing, pockets full. By next Carnival the story of this night is twice as long.' },
 };
@@ -84,6 +84,8 @@ const CARDS = {
   // Not offered as rewards: added by enemies and events.
   lured:     { name: 'Lured', rarity: 'status', type: 'curse', cost: null, icon: 'eye', unplayable: true, fadeAtEnd: true, text: 'Unplayable\nGone at the end of your turn' },
   riverCurse:{ name: "River's Grudge", rarity: 'curse', type: 'curse', cost: null, icon: 'wave', unplayable: true, text: 'Unplayable\nStays in your deck' },
+  called:    { name: 'Called', rarity: 'status', type: 'curse', cost: null, icon: 'tale', unplayable: true, text: 'Unplayable\nGone after the fight' },
+  badLuck:   { name: 'Bad Luck', rarity: 'curse', type: 'curse', cost: null, icon: 'eye', unplayable: true, text: 'Unplayable\nStays in your deck' },
 };
 
 // Lasting effects from power cards. n = their strength (stacks if played twice).
@@ -128,13 +130,18 @@ const CHARMS = {
   coffinShoes: { name: 'Coffin Shoes', hero: 'robber', icon: 'coffin', text: 'A jumbie dies: Boast +1' },
   skullBrim:{ name: 'Skull Brim', hero: 'robber', icon: 'skull', text: 'Boast pays out at 4' },
   purse:    { name: "Robber's Purse", hero: 'robber', icon: 'money', text: 'Each payout: +5 gold' },
+  feather:  { name: 'Chickcharney Feather', icon: 'feather', text: 'Rare cards turn up more often' },
 };
 
 // Enemy moves use the same ops, aimed at you: dmg (+hits), guard, might (for itself), salted / shaken / burn (on you),
-// heal (itself), addCard: [card, n] (into your draw pile), mend (heals the boss), burnBoss (Burn on the boss).
+// heal (itself), addCard: [card, n] (into your draw pile), mend (heals the boss), burnBoss (Burn on the boss),
+// grab: n (takes cards from your draw pile and holds them till it dies), pull: n (takes them for the rest of the fight),
+// capsize: n (if any of this move's damage gets through your Guard, you draw n fewer next turn).
 // Each enemy either cycles through `cycle` after its `first` move, or picks from `weights` (never the same move three
 // times in a row). Intents show before you act. A move's `ifSalted` is the move it does instead while Salted; `note`
-// is shown when you tap it. A `minion` doesn't need beating: it dies with its boss.
+// (on the move or the enemy) is shown when you tap it. A `minion` doesn't need beating: it dies with its boss, and its
+// `onDie` statuses land on the boss. `with`: minions that start the fight beside it. `page`: its Folklore Book page,
+// if not its own. `turncoat: n`: play a Skill as your first card and it hits each other jumbie for n, then runs off.
 const ENEMIES = {
   douen: { name: 'Douen', art: 'douen', hp: [14, 18], weights: { scratch: 0.65, call: 0.35 },
     moves: { scratch: { name: 'Scratch', ops: [{ dmg: 6 }] }, call: { name: 'Calls Your Name', ops: [{ dmg: 3 }, { shaken: 1 }] } } },
@@ -154,28 +161,84 @@ const ENEMIES = {
     moves: { hex: { name: 'Old Hex', ops: [{ salted: 2 }, { shaken: 1 }] }, claw: { name: 'Claw', ops: [{ dmg: 12 }] }, cackle: { name: 'Cackle', ops: [{ guard: 14 }, { might: 1 }] } },
     // At half health she sheds her skin and flies as a ball of fire.
     // Her skin stays on the road (`spawn`): salt it or tear it up, or it creeps back and heals her.
-    phase2: { at: 0.5, name: 'Soucouyant (Fireball)', art: 'fireball', spawn: 'skin', first: 'fireball', cycle: ['blaze', 'suck', 'fireball'],
+    phase2: { at: 0.5, name: 'Soucouyant (Fireball)', art: 'fireball', spawn: 'skin', banner: 'She sheds her skin!', first: 'fireball', cycle: ['blaze', 'suck', 'fireball'],
       moves: { fireball: { name: 'Fireball', ops: [{ dmg: 11 }, { burn: 3 }] }, blaze: { name: 'Blaze', ops: [{ dmg: 4, hits: 3 }] }, suck: { name: 'Blood Suck', ops: [{ dmg: 9 }, { heal: 8 }] } } },
     taunts: ['Ah smell sweet blood on the road tonight...', 'Yuh salt cyah hold me! Watch me shed this skin!'] },
-  // While it's Salted or torn up (beaten), she can't heal; tearing it up sets her on fire (tornBurn).
-  skin: { name: 'Her Skin', art: 'skin', hp: [20, 20], minion: true, tornBurn: 10, cycle: ['creep'],
+  // While it's Salted or torn up (beaten), she can't heal; tearing it up sets her on fire.
+  skin: { name: 'Her Skin', art: 'skin', hp: [20, 20], minion: true, flat: true, onDie: { burn: 10 }, cycle: ['creep'],
     moves: { creep: { name: 'Creep Back', ifSalted: 'shrivel', note: 'Salt it or tear it up to stop it.', ops: [{ mend: 6 }] },
       shrivel: { name: 'Shrivel', note: "Salted, it can't creep back, and she can't heal.", ops: [{ burnBoss: 3 }] } } },
+  // Chapter 1's other boss. With the boy on its back it gallops; at half health he falls off and fights on foot.
+  horse: { name: 'Three-Foot Horse', art: 'horse', hp: [150, 150], boss: true, first: 'whoop', cycle: ['gallop', 'kick', 'rear', 'whoop'],
+    moves: { whoop: { name: 'The Boy Whoops', ops: [{ dmg: 5 }, { shaken: 1 }] }, gallop: { name: 'Gallop', ops: [{ dmg: 4, hits: 3 }] },
+      kick: { name: 'Three-Foot Kick', ops: [{ dmg: 12 }] }, rear: { name: 'Rear Up', ops: [{ guard: 14 }] } },
+    phase2: { at: 0.5, name: 'Three-Foot Horse', art: 'horse2', spawn: 'boy', banner: 'The boy falls off!', first: 'breath', cycle: ['gallop', 'stamp', 'breath'],
+      moves: { breath: { name: 'Poison Breath', ops: [{ dmg: 3 }, { burn: 3 }] }, gallop: { name: 'Gallop', ops: [{ dmg: 4, hits: 3 }] }, stamp: { name: 'Stamp', ops: [{ dmg: 14 }] } } },
+    taunts: ['Hoo-hoo-HOOOO! Nothing outrun the three-foot horse!', 'Whoa! Horse, wait for me!'] },
+  boy: { name: 'Whooping Boy', art: 'boy', hp: [28, 28], minion: true, page: 'horse', onDie: { shaken: 2 }, cycle: ['stone', 'whoop'],
+    note: 'Beat the boy and the horse panics: Shaken 2.',
+    moves: { whoop: { name: 'Whoop!', ops: [{ dmg: 3 }, { shaken: 1 }] }, stone: { name: 'Sling a Stone', ops: [{ dmg: 6 }] } } },
+
+  // Chapter 2: the high woods and the river.
+  caller: { name: 'Calling Douen', art: 'douen2', hp: [20, 24], page: 'douen', weights: { scratch: 0.6, call: 0.4 },
+    moves: { scratch: { name: 'Scratch', ops: [{ dmg: 7 }] }, call: { name: 'Calls Your Name', ops: [{ dmg: 3 }, { addCard: ['called', 1] }] } } },
+  hupia: { name: 'Hupia', art: 'hupia', hp: [30, 34], weights: { feed: 0.6, flit: 0.4 },
+    moves: { feed: { name: 'Night Feed', ops: [{ dmg: 8 }, { heal: 5 }] }, flit: { name: 'Flit Away', ops: [{ guard: 8 }, { might: 1 }] } } },
+  bolom: { name: 'Ti Bolom', art: 'bolom', hp: [22, 26], turncoat: 10, weights: { bite: 0.6, wail: 0.4 }, taunts: ['Wah! Wah! Help me, mister!'],
+    note: 'Play a Skill as your first card of the fight and it turns on the other jumbies.',
+    moves: { bite: { name: 'Bite', ops: [{ dmg: 8 }] }, wail: { name: 'Cry Like a Lost Child', ops: [{ shaken: 1 }, { salted: 1 }] } } },
+  saapin: { name: 'Saapin', art: 'saapin', hp: [76, 82], elite: true, first: 'hiss', cycle: ['whip', 'coil', 'whip', 'hiss'], taunts: ['Such pretty eyes. Look at my snake, darling...'],
+    moves: { whip: { name: 'Hair Whip', ops: [{ dmg: 13 }] }, coil: { name: 'Coil', ops: [{ dmg: 7 }, { guard: 12 }] }, hiss: { name: 'Hiss', ops: [{ salted: 2 }, { might: 1 }] } } },
+  cobra: { name: 'Cobra', art: 'cobra', hp: [26, 30], minion: true, page: 'saapin', onDie: { shaken: 3 }, weights: { strike: 0.65, hood: 0.35 },
+    note: 'Kill the cobra and the Saapin is Shaken 3.',
+    moves: { strike: { name: 'Venom Strike', ops: [{ dmg: 5 }, { burn: 3 }] }, hood: { name: 'Spread Hood', ops: [{ guard: 8 }, { might: 1 }] } } },
+  fairMaid: { name: 'Fair Maid', art: 'fairMaid', hp: [98, 104], elite: true, first: 'sing', cycle: ['comb', 'rush', 'sing'], taunts: ['Come closer, sweetness. The water warm tonight...'],
+    moves: { sing: { name: 'Sing on the Rock', note: 'The cards she pulls are gone for the rest of the fight.', ops: [{ pull: 2 }, { guard: 14 }] },
+      comb: { name: 'Golden Comb', ops: [{ dmg: 7, hits: 2 }] }, rush: { name: 'River Rush', ops: [{ dmg: 17 }] } } },
+  // Massacooraman: every third turn he capsizes the boat; at half health he comes up angry and does it every other turn.
+  massa: { name: 'Massacooraman', art: 'massa', hp: [215, 215], boss: true, cycle: ['reach', 'dive', 'capsize'],
+    moves: { reach: { name: 'Grab the Boat', ops: [{ dmg: 15 }] }, dive: { name: 'Dive Under', ops: [{ guard: 20 }, { might: 1 }] },
+      capsize: { name: 'Capsize!', ops: [{ dmg: 10 }, { capsize: 2 }] } },
+    phase2: { at: 0.5, name: 'Massacooraman (Angry)', art: 'massa', banner: 'He comes up angry!', first: 'capsize', cycle: ['reach', 'capsize'],
+      moves: { reach: { name: 'Grab the Boat', ops: [{ dmg: 14 }] },
+        capsize: { name: 'Capsize!', ops: [{ dmg: 11 }, { capsize: 2 }] } } },
+    taunts: ['Who paddling on MY river this late?', 'You wet me! Now I go turn this boat over for good!'] },
+  // The Lusca: its hands grab your cards; cut a hand to get its card back. At half health it grows another hand.
+  lusca: { name: 'Lusca', art: 'lusca', hp: [185, 185], boss: true, with: ['tentacle', 'tentacle'], first: 'ink', cycle: ['bite', 'drag', 'ink'],
+    moves: { bite: { name: 'Shark Bite', ops: [{ dmg: 15 }] }, drag: { name: 'Pull Under', ops: [{ dmg: 7, hits: 2 }] }, ink: { name: 'Ink Cloud', ops: [{ guard: 12 }, { shaken: 1 }] } },
+    phase2: { at: 0.5, name: 'Lusca', art: 'lusca', spawn: 'tentacle', banner: 'It grows another hand!', first: 'boil', cycle: ['drag', 'bite', 'boil'],
+      moves: { bite: { name: 'Shark Bite', ops: [{ dmg: 16 }] }, drag: { name: 'Pull Under', ops: [{ dmg: 7, hits: 2 }] }, boil: { name: 'The Water Bubbles', ops: [{ guard: 14 }, { might: 1 }] } } },
+    taunts: ['The blue hole deep, and it hungry.', 'Him of the Hands have plenty more hands!'] },
+  tentacle: { name: 'Hand', art: 'tentacle', hp: [16, 16], minion: true, page: 'lusca', first: 'grab', cycle: ['squeeze', 'grab'], note: 'Cut the hand to get your card back.',
+    moves: { grab: { name: 'Grab', ops: [{ grab: 1 }] }, squeeze: { name: 'Squeeze', ops: [{ dmg: 5 }] } } },
 };
 
-const ACT = {
-  name: 'The Village Road', floors: 12,
-  dusk: ['The jumbies are bold on the roads tonight.', 'The jumbies are back, and angrier.'], // the act card: night 1, later nights
-  early: [['douen', 'douen'], ['bird'], ['duppy']], // the first 3 fights
-  normal: [['bacoo'], ['calf'], ['douen', 'bird'], ['duppy', 'duppy'], ['douen', 'douen', 'douen'], ['bird', 'duppy']],
-  elites: [['lagahoo'], ['diablesse']],
-  boss: ['soucouyant'],
-};
+// The chapters of a night, walked one after another in the same run. Each has its own map, jumbies, rooms and a pool
+// of bosses: every run picks one per chapter, and the map shows which one is waiting.
+const ACTS = [
+  { name: 'The Village Road', time: 'Dusk', floors: 12,
+    dusk: ['The jumbies are bold on the roads tonight.', 'The jumbies are back, and angrier.'], // the act card: night 1, later nights
+    early: [['douen', 'douen'], ['bird'], ['duppy']], // the first 3 fights
+    normal: [['bacoo'], ['calf'], ['douen', 'bird'], ['duppy', 'duppy'], ['douen', 'douen', 'douen'], ['bird', 'duppy']],
+    elites: [['lagahoo'], ['diablesse']],
+    bosses: ['soucouyant', 'horse'],
+    rest: { name: "Tantie's Porch", text: "The porch light is on and there's bush tea on the stove. Tantie says you can stay till you're ready." },
+    shop: { name: 'The Parlour', text: 'Miss Ivy sells a little of everything from her front room. Tap something to buy it.' } },
+  { name: 'The High Woods and the River', time: 'Midnight', floors: 12,
+    dusk: ['The road climbs into the high woods, then down to the black river.', 'Midnight again, and the river is high.'],
+    early: [['caller', 'caller'], ['hupia'], ['bolom', 'caller']],
+    normal: [['caller', 'caller', 'caller'], ['hupia', 'hupia'], ['bolom', 'hupia'], ['caller', 'hupia'], ['bolom', 'caller', 'caller'], ['duppy', 'caller'], ['bird', 'hupia'], ['calf', 'caller']],
+    elites: [['saapin', 'cobra'], ['fairMaid']],
+    bosses: ['massa', 'lusca'],
+    rest: { name: "Cousin Dolly's Hut", text: "Tantie's cousin Dolly keeps a fishing hut on the riverbank. There's fish broth on the fire and a hammock free." },
+    shop: { name: "Boysie's Pirogue", text: 'Boysie the river huckster sells from his boat, tied up at the bank. Bush tea cheap, cards dear. Tap something to buy it.' } },
+];
 
 // Folklore encounters (the ? on the map). Outcomes are ops for rules.js `eventOutcome`:
 // gold, hp (lose or heal), maxHp, charm, remove (pick a card to remove), upgrade (a random card), addCard, rareCard
 // (pick 1 of 3 rares), nextFight (statuses on the next fight's enemies), gamble: [chance, win, lose].
-// `talk`: [who (PEOPLE), what they say]; `pages`: the Folklore Book pages it unlocks.
+// `talk`: [who (PEOPLE), what they say]; `pages`: the Folklore Book pages it unlocks; `acts`: the chapters it turns up
+// in (Chapter 1 if not given).
 const EVENTS = {
   papaBois: { title: 'Papa Bois', art: 'papaBois', pages: ['papaBois'],
     talk: ['papaBois', "Who walking through my forest this late? Speak up, and don't stare at my feet."],
@@ -190,7 +253,7 @@ const EVENTS = {
       { label: 'Scatter it behind you', note: 'Enemies in your next fight start Shaken 2', out: { nextFight: { shaken: 2 } } },
       { label: 'Sell it at the market', note: '+40 gold', out: { gold: 40 } },
     ] },
-  anansi: { title: "Anansi's Bargain", art: 'anansi', pages: ['anansi'],
+  anansi: { title: "Anansi's Bargain", art: 'anansi', pages: ['anansi'], acts: [1, 2],
     talk: ['anansi', 'A little trade, friend? Anansi always fair... mostly.'],
     text: "A spider with a man's grin drops on a thread, right in front of your face.",
     options: [
@@ -213,7 +276,7 @@ const EVENTS = {
       { label: 'Grab the gold', note: "+75 gold. Add River's Grudge (a curse) to your deck", out: { gold: 75, addCard: 'riverCurse' } },
     ] },
   // The heroes you aren't playing turn up as folk tales (`npc`: never while you play them).
-  robber: { title: 'The Midnight Robber', art: 'robber', npc: 'robber', pages: ['robber'],
+  robber: { title: 'The Midnight Robber', art: 'robber', npc: 'robber', pages: ['robber'], acts: [1, 2],
     talk: ['robber', 'Halt! I am the Robber of the Midnight Road! Thunder is my drum and lightning is my lamp. Who dares walk MY road?'],
     text: 'A man in black blocks the road, his wide hat hung with skulls. He wants a robber-talk contest.',
     options: [
@@ -227,11 +290,30 @@ const EVENTS = {
       { label: 'Listen', note: 'Lose 8 HP. Pick a rare card', out: { hp: -8, rareCard: true } },
       { label: 'Hurry past', note: 'Nothing happens', out: {} },
     ] },
+  // Chapter 2
+  guava: { title: 'The Guava Trees', art: 'hupia', pages: ['hupia'], acts: [2],
+    text: 'Ripe guavas hang low over the path, and something with leathery wings is already feeding. Hupia, the old dead, out for their fruit.',
+    options: [
+      { label: 'Pick a few guavas', note: 'Heal 15 HP. Jumbies in your next fight start with Might 2', out: { hp: 15, nextFight: { might: 2 } } },
+      { label: 'Leave the trees to them', note: 'Nothing happens', out: {} },
+    ] },
+  crying: { title: 'A Child Crying', art: 'bolom', pages: ['bolom'], acts: [2],
+    text: 'Somewhere off the path, deep in the bush, a child is crying. It sounds lost. It sounds very close.',
+    options: [
+      { label: 'Follow the cry', note: 'Even odds: pick a rare card, or lose 12 HP', out: { gamble: [0.5, { rareCard: true }, { hp: -12 }] } },
+      { label: 'Stay on the road', note: 'Nothing happens', out: {} },
+    ] },
+  chickcharney: { title: 'The Chickcharney', art: 'chick', pages: ['chickcharney'], acts: [2],
+    text: 'Red eyes blink from a nest in two pine trees bent together. The little creature turns its head nearly all the way round to watch you pass.',
+    options: [
+      { label: 'Bow and wish it good night', note: 'Get the Chickcharney Feather', out: { charm: 'feather' } },
+      { label: 'Shake its tree', note: '+60 gold. Add Bad Luck (a curse) to your deck', out: { gold: 60, addCard: 'badLuck' } },
+    ] },
 };
 
 // ---------- Story (see ../jumbie-road-story.md). Every line is our own, written in the style. ----------
 // Who talks. Their portrait is assets/portraits/<key>.png once it's listed in PORTRAITS (until then the frame is blank).
-// The hero you're playing talks from the left, everyone else from the right.
+// The hero you're playing talks from the left, everyone else from the right. `you` is whichever hero you're playing.
 const PEOPLE = {
   moko: { name: 'Moko Jumbie' },
   robber: { name: 'Midnight Robber' },
@@ -243,6 +325,11 @@ const PEOPLE = {
   mamaDlo: { name: "Mama D'Glo" },
   wake: { name: 'Auntie at the wake' },
   tree: { name: 'A voice in the roots' },
+  boy: { name: 'Whooping Boy' },
+  massa: { name: 'Massacooraman' },
+  lusca: { name: 'Lusca' },
+  saapin: { name: 'Saapin' },
+  fairMaid: { name: 'Fair Maid' },
 };
 const PORTRAITS = []; // keys of PEOPLE whose assets/portraits/<key>.png exists
 
@@ -267,7 +354,7 @@ const STORY = {
   ] },
   soucouyantBeaten: { lines: [
     ['soucouyant', 'Aieee! Not the salt! My skin, I must get back in my skin!'],
-    ['moko', 'She drop something as she fly off. A page torn out of a big book... with every name in the village on it.'],
+    ['you', 'She drop something as she fly off. A page torn out of a big book... with every name in the village on it.'],
     ['anansi', "So the Devil's Book is real. One page saved, Moko. The rest of it still open, somewhere in the night."],
   ] },
   dawn: {
@@ -290,6 +377,78 @@ const STORY = {
   ], robber: [
     ['diablesse', 'Such a fine, loud gentleman. Come walk with me a little way, off the road...'],
     ['robber', 'Madame, I see that cow foot. The Robber of the Midnight Road walks with NOBODY!'],
+  ] },
+  horse: { lines: [
+    ['boy', 'Hoo-hoo-HOOOO! Look, horse! A man on stilts, walking slow-slow!'],
+    ['moko', 'A horse with three legs, and a duppy boy on its back. Keep that poison breath to yourself, horse.'],
+    ['boy', 'Nothing outrun the three-foot horse! Nobody! Run, stilt-man!'],
+    ['moko', 'I not running. Long legs take long steps.'],
+  ], robber: [
+    ['boy', 'Hoo-hoo-HOOOO! Look, horse! A big hat walking by itself!'],
+    ['robber', 'Halt, small duppy! You address the Midnight Robber, whose horse has SIX legs and breathes thunder!'],
+    ['boy', 'Six? Hoo! Mine only need three. Run, Robber, run!'],
+  ] },
+  horseBeaten: { lines: [
+    ['boy', 'Hoo... hoo... Horse, get up! Wait for me!'],
+    ['you', 'They gallop off into the cane, and a torn page fall out of the saddlebag. Every name in the village, written in a big hand.'],
+    ['anansi', "So the Devil's Book is real. One page saved. The rest of it still open, somewhere in the night."],
+  ] },
+  // Chapter 2 starts at midnight, straight after Chapter 1's boss.
+  midnight: {
+    lines: [
+      ['anansi', "Hear that? The church bell striking twelve, and the Devil's Book still open."],
+      ['anansi', 'The village was the easy part. The road go up through the high woods now, and down to the river.'],
+      ['moko', 'Douens in the woods, and something big in the water. I hear the stories.'],
+      ['anansi', "Then mind the douens. Whatever you do, don't answer when they call your name."],
+    ],
+    robber: [
+      ['anansi', "Hear that? The church bell striking twelve, and the Devil's Book still open."],
+      ['anansi', 'The village was the easy part. The road go up through the high woods now, and down to the river.'],
+      ['robber', 'The river? I have crossed SEVEN rivers of fire! Lead on, spider.'],
+      ['anansi', "Then mind the douens. Whatever you do, don't answer when they call your name."],
+    ],
+    again: [['anansi', 'Midnight! Down to the river, quick-quick.']],
+  },
+  massa: { lines: [
+    ['massa', 'Who paddling on MY river this late? Every boat that cross here belong to me.'],
+    ['moko', 'Massacooraman. Hair like river weed, and hands as big as the canoe.'],
+    ['massa', 'The Devil promise me every name that drown tonight. Hold on to your boat, stilt-man!'],
+  ], robber: [
+    ['massa', 'Who paddling on MY river this late? Every boat that cross here belong to me.'],
+    ['robber', 'YOUR river? I have robbed rivers of their FISH, hairy one! Out of my way!'],
+    ['massa', 'The Devil promise me every name that drown tonight. Hold on to your boat, big-mouth!'],
+  ] },
+  massaBeaten: { lines: [
+    ['massa', 'Gloop... the river take me back...'],
+    ['anansi', 'He sink, and up float a page of the Book, wet but readable. Every fisherman on the river.'],
+  ] },
+  lusca: { lines: [
+    ['lusca', 'Blub... the blue hole deep, and it hungry.'],
+    ['moko', 'Half shark, half octopus. Him of the Hands. Keep them hands to yourself.'],
+    ['lusca', 'Every hand hold a name for the Devil. Give me yours.'],
+  ], robber: [
+    ['lusca', 'Blub... the blue hole deep, and it hungry.'],
+    ['robber', 'Hands? I have picked a thousand pockets, fish-face. Let us see whose hands are quicker!'],
+    ['lusca', 'Every hand hold a name for the Devil. Give me yours.'],
+  ] },
+  luscaBeaten: { lines: [
+    ['lusca', 'Blub... blub...'],
+    ['anansi', 'It let go and sink back down the blue hole. One hand still holding a torn page of the Book: every name from the river villages.'],
+  ] },
+  saapin: { lines: [
+    ['saapin', 'Such pretty eyes. Come, look at the snake on my back, darling.'],
+    ['moko', 'I hear about you, Saapin. When you turn around, the snake come loose.'],
+    ['saapin', "Then don't let me turn around..."],
+  ], robber: [
+    ['saapin', 'Such a loud mouth. Come, look at the snake on my back, darling.'],
+    ['robber', 'Madame, the Robber of the Midnight Road fears no snake! ...Keep it on your side, though.'],
+  ] },
+  fairMaid: { lines: [
+    ['fairMaid', 'Come closer, sweetness. Help me find my golden comb. The water warm tonight.'],
+    ['moko', 'Golden comb, and a fish tail under the water. I know better than to swim with you.'],
+  ], robber: [
+    ['fairMaid', 'Come closer, sweetness. Help me find my golden comb. The water warm tonight.'],
+    ['robber', 'Madame, the Midnight Robber does not swim. He WADES, majestically!'],
   ] },
   // The Robber's first run.
   robberIntro: { lines: [
@@ -314,7 +473,7 @@ const FOLKLORE = {
     road: 'His bargains always cost you something.' },
   douen: { name: 'Douen', art: 'douen', from: 'Trinidad and Tobago, St Lucia',
     lore: "The souls of children who died before they were baptised. Their feet point backwards and their faces hide under big straw hats. They call children's names to lead them into the forest, so parents won't call a child's name out loud near the bush at night.",
-    road: 'They come in pairs, and Calls Your Name leaves you Shaken.' },
+    road: 'In the village they come in pairs and leave you Shaken. In the high woods they call your name, and a Called card clogs your hand.' },
   bird: { name: 'Jumbie Bird', art: 'bird', from: 'Trinidad and Tobago, Guyana',
     lore: 'A small owl whose call at night is said to warn that someone in the house will soon die.',
     road: 'Its Death Omen Salts you, then it pecks. Guard up after the omen.' },
@@ -336,6 +495,30 @@ const FOLKLORE = {
   soucouyant: { name: 'Soucouyant', art: 'soucouyant', from: 'Trinidad and Tobago, Dominica, Guadeloupe (Guyana and Jamaica call her Ole Higue)',
     lore: 'An old woman by day. At night she sheds her skin and flies as a ball of fire to drink blood. Rice or sand at the door makes her stop and count every grain, and salt in her skin stops her putting it back on. Trinidad tells that she sells the blood to the demon in the silk cotton tree.',
     road: 'Salt hurts her double. At half health she sheds her skin and leaves it on the road: salt it or tear it up, or it creeps back to heal her.' },
+  horse: { name: 'Three-Foot Horse', art: 'horse', from: 'Jamaica',
+    lore: 'A duppy horse with only three legs that roams the roads at night. It can outrun anything, and its breath is poison. Some tellings put another duppy on its back, the Whooping Boy, whose whoops ring out in the dark.',
+    road: 'It gallops in threes. At half health the boy falls off and fights on foot, and the horse starts breathing poison.' },
+  hupia: { name: 'Hupia', art: 'hupia', from: 'The Taíno of Puerto Rico, Hispaniola and Cuba',
+    lore: 'In Taíno belief, the spirit of a dead person. Hupia hide by day and come out at night to eat guavas, and they are linked with bats. In human shape you can always tell one: it has no navel.',
+    road: 'It feeds on you to heal itself. Hit it hard before it drinks.' },
+  bolom: { name: 'Ti Bolom', art: 'bolom', from: 'St Lucia, and across the eastern Caribbean',
+    lore: 'A little spirit said to be the soul of a child who died before baptism, bound to serve the Devil. It hides in the bush and cries like a lost child, and going toward the cry is dangerous.',
+    road: 'Play a Skill as your first card of the fight and it turns on the other jumbies, then runs off.' },
+  saapin: { name: 'Saapin', art: 'saapin', from: 'Trinidad and Tobago (Indo-Trinidadian tales)',
+    lore: 'A beautiful woman with long hair and a cobra on her back. At night she lets the snake loose to hunt.',
+    road: 'The cobra is its own target, and its bite Burns. Kill it and she is Shaken 3.' },
+  fairMaid: { name: 'Fair Maid', art: 'fairMaid', from: 'Guyana and Jamaica (also called Watta Mumma and River Mumma)',
+    lore: 'A river woman, human above the waist and fish below, who sits by the water combing her hair with a golden comb. Keep her comb and, they say, she visits every night until she gets it back. Return it and she may make you rich.',
+    road: 'Her song pulls cards from your deck into the river for the rest of the fight.' },
+  massa: { name: 'Massacooraman', art: 'massa', from: 'Guyana',
+    lore: "A huge, hairy creature of Guyana's rivers, blamed for overturning boats, tearing fishing nets and pulling people under.",
+    road: 'He Capsizes the boat every third turn: block all of it, or your next hand is 2 cards short. Hurt him and he does it more.' },
+  lusca: { name: 'Lusca', art: 'lusca', from: 'The Bahamas (Andros)',
+    lore: 'A giant of the blue holes, the deep sea caves of Andros: half shark and half octopus, also called Him of the Hands. It grabs swimmers and boats and pulls them down, and the water is said to bubble before it strikes.',
+    road: 'Each hand grabs one of your cards. Cut the hand to get the card back. At half health it grows another.' },
+  chickcharney: { name: 'Chickcharney', art: 'chick', from: 'The Bahamas (Andros)',
+    lore: 'A mischievous creature of the Andros pine forests, like a little owl with red eyes and three toes, that can turn its head almost all the way round. Treat one with respect and good luck follows. Trouble its tree and bad luck will.',
+    road: 'Bow to it for its feather, or shake its tree for gold and a curse.' },
   papaBois: { name: 'Papa Bois', art: 'papaBois', from: 'Trinidad and Tobago',
     lore: 'The keeper of the forest: an old man with goat hooves and leaves in his beard, who blows a horn to warn the animals of hunters. Greet him politely, "Bonjour, vieux papa", and never stare at his hooves.',
     road: 'Greet him for max HP, or ask for his horn.' },

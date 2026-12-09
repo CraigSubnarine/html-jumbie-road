@@ -1,7 +1,7 @@
 // Node check for Jumbie Road's rules (no browser): loads data.js + rules.js like the page does (shared globals), tests
 // the rules, then plays a simple bot through many seeded runs to check the balance. Run: node tools/check.js [runs]
 const fs = require('fs'), path = require('path'), vm = require('vm');
-for (const f of ['data.js', 'rules.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), { filename: f });
+for (const f of ['data.js', 'rules.js', 'icons.js', 'art.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), { filename: f });
 
 let fails = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `  (${detail})` : ''}`); if (!ok) fails++; };
@@ -30,7 +30,7 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
 {
   let bad = [];
   for (let s = 0; s < 300; s++) {
-    const m = genMap(rng('map' + s)), N = m.nodes, R = ACT.floors, boss = N[N.length - 1];
+    const R = ACTS[s % ACTS.length].floors, m = genMap(rng('map' + s), R), N = m.nodes, boss = N[N.length - 1];
     const reach = new Set(N.filter(n => n.row === 0).map(n => n.id));
     for (const n of [...N].sort((a, b) => a.row - b.row)) if (reach.has(n.id)) n.next.forEach(id => reach.add(id));
     const edges = N.flatMap(n => n.next.map(id => [n, N[id]]));
@@ -136,6 +136,79 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check('her skin goes with her if you beat her first', T.over === 'win' && T.enemies.every(e => e.dead));
 }
 
+// --- Chapters: one run walks Chapter 1, then Chapter 2 from midnight ---
+{
+  const run = newRun('CH');
+  check('a run starts on Chapter 1 with one of its bosses, on the seeds it always had', run.act === 1 && ACTS[0].bosses.includes(run.boss) && actSeed(run) === 'CH/n1');
+  const ev1 = [...run.bags.events.all];
+  run.hp = 5; const map1 = JSON.stringify(run.map);
+  nextAct(run);
+  check('after Chapter 1: Chapter 2, a new map, its own boss, and a full heal', run.act === 2 && ACTS[1].bosses.includes(run.boss) && JSON.stringify(run.map) !== map1 && run.hp === run.maxHp && lastAct(run));
+  const ev2 = run.bags.events.all;
+  check('each chapter has its own folk tales (Anansi turns up in both)', ev2.includes('guava') && !ev2.includes('wake') && !ev1.includes('guava') && ev1.includes('anansi') && ev2.includes('anansi'), ev2.join(','));
+  enterNode(run, choices(run)[0].id);
+  check("Chapter 2's first fights come from its own jumbies", run.fight.enemies.every(k => ACTS[1].early.flat().includes(k)), run.fight.enemies.join('+'));
+  nextNight(run);
+  check('the next night starts again from Chapter 1', run.night === 2 && run.act === 1 && ACTS[0].bosses.includes(run.boss));
+  const seen = new Set(), seen2 = new Set();
+  for (let s = 0; s < 40; s++) { const r = newRun('B' + s); seen.add(r.boss); nextAct(r); seen2.add(r.boss); }
+  check('runs meet every boss in each chapter', seen.size === ACTS[0].bosses.length && seen2.size === ACTS[1].bosses.length, [...seen, ...seen2].join(','));
+  check('the same seed meets the same bosses', newRun('SAME').boss === newRun('SAME').boss);
+  const b = newRun('BOSS'); b.boss = 'lusca'; b.act = 2; prepareFight(b, 'boss');
+  check('a boss brings its minions to the fight', b.fight.enemies.join() === 'lusca,tentacle,tentacle');
+  check('Chapter 2 rooms have their own names', ACTS[1].rest.name !== ACTS[0].rest.name && ACTS[1].shop.name !== ACTS[0].shop.name);
+}
+
+// --- Chapter 1's other boss, and Chapter 2's jumbies and bosses ---
+{
+  const H = fightWith(['horse']), h = H.enemies[0];
+  hurt(H, h, h.hp - Math.floor(h.maxHp / 2));
+  check('at half health the Whooping Boy falls off the Three-Foot Horse and fights on foot', h.art === 'horse2' && H.enemies[1]?.key === 'boy' && !H.over);
+  hurt(H, h, 9999);
+  check('beating the horse wins, and the boy goes with it', H.over === 'win' && H.enemies.every(e => e.dead));
+
+  const M = fightWith(['massa']), m = M.enemies[0];
+  M.p.hp = 999; M.p.maxHp = 999;
+  m.intent = 'capsize'; enemyTurn(M);
+  check('Capsize: if it gets through your Guard, your next hand is 2 cards short', M.hand.length === 3, M.hand.length);
+  enemyTurn(M); m.intent = 'capsize'; M.phase = 'player'; M.p.guard = 99; enemyTurn(M);
+  check('block all of Capsize and your hand is full', M.hand.length === 5, M.hand.length);
+  hurt(M, m, m.hp - Math.floor(m.maxHp / 2));
+  check('at half health Massacooraman comes up angry and capsizes every other turn', m.phase === 2 && m.intent === 'capsize');
+
+  const L = fightWith(['lusca', 'tentacle', 'tentacle']), hand1 = L.enemies[1];
+  L.p.hp = 999;
+  const cards = L.draw.length + L.hand.length + L.discard.length;
+  check('the Lusca brings two hands, and each opens by grabbing', L.enemies.length === 3 && hand1.intent === 'grab');
+  enemyTurn(L);
+  const held = hand1.held?.[0];
+  check('a hand holds the card it grabbed', !!held && L.draw.length + L.hand.length + L.discard.length === cards - 2, held?.id);
+  const n = L.hand.length; hurt(L, hand1, 999);
+  check('cut the hand and the card comes back to your hand', L.hand.length === n + 1 && L.hand.includes(held) && !hand1.held.length);
+  const lu = L.enemies[0]; lu.guard = 0; hurt(L, lu, lu.hp - Math.floor(lu.maxHp / 2));
+  check('at half health the Lusca grows another hand', L.enemies.length === 4 && L.enemies[3].key === 'tentacle');
+
+  const F = fightWith(['fairMaid']);
+  const before = F.draw.length; enemyTurn(F);
+  check("the Fair Maid's song pulls 2 cards into the river for the fight", F.faded.length >= 2 && F.faded.filter(c => c.id !== 'lured').length === 2, F.faded.map(c => c.id).join(','));
+
+  const S = fightWith(['saapin', 'cobra']), [sa, co] = S.enemies;
+  hurt(S, co, 999);
+  check('kill the cobra and the Saapin is Shaken 3', co.dead && sa.st.shaken === 3 && !S.over);
+  hurt(S, sa, 999); check('beating the Saapin wins', S.over === 'win');
+
+  const T = fightWith(['bolom', 'caller']), [bo, ca] = T.enemies;
+  hand(T, ['sway', 'kick']); T.p.beats = 3; playCard(T, 0);
+  check('play a Skill first and Ti Bolom turns on the other jumbies, then runs off', bo.dead && ca.maxHp - ca.hp === 10, `${ca.maxHp - ca.hp}`);
+  const U = fightWith(['bolom', 'caller']); hand(U, ['kick', 'sway']); U.p.beats = 3; playCard(U, 0, 1); playCard(U, 0);
+  check('an attack first and it stays a jumbie', !U.enemies[0].dead);
+  const A = fightWith(['bolom']); hand(A, ['sway']); A.p.beats = 3; playCard(A, 0);
+  check('alone, Ti Bolom running off wins the fight', A.over === 'win');
+
+  const D = fightWith(['caller']); D.p.hp = 999; D.enemies[0].intent = 'call'; enemyTurn(D);
+  check("a calling douen adds a Called card you can't play", [...D.draw, ...D.hand].some(c => c.id === 'called') && CARDS.called.unplayable);
+}
+
 // --- The Midnight Robber ---
 {
   const R = HEROES.robber, run = newRun('rob', { hero: 'robber' });
@@ -179,11 +252,14 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check('every event option works and never kills you', ok);
   // The story: every speaker exists and every line fits the phone's talk box; every jumbie and folk tale has its page.
   const said = Object.values(STORY).flatMap(sc => Object.values(sc).flat()).concat(Object.values(EVENTS).filter(e => e.talk).map(e => e.talk));
-  const badLine = said.find(([who, line]) => !PEOPLE[who] || !line || line.length > 150);
+  const badLine = said.find(([who, line]) => (!PEOPLE[who] && who !== 'you') || !line || line.length > 150);
   check('every story line has a speaker and fits the talk box (150 characters)', !badLine, badLine?.join(': '));
-  const noPage = [...Object.keys(ENEMIES).filter(k => !ENEMIES[k].minion), ...Object.keys(HEROES), ...Object.values(EVENTS).flatMap(e => e.pages ?? [])].filter(k => !FOLKLORE[k] || !PEOPLE[k] && HEROES[k]);
+  const noPage = [...Object.keys(ENEMIES).filter(k => !ENEMIES[k].minion).map(k => ENEMIES[k].page ?? k), ...Object.keys(HEROES), ...Object.values(EVENTS).flatMap(e => e.pages ?? [])].filter(k => !FOLKLORE[k] || !PEOPLE[k] && HEROES[k]);
   check('every hero, jumbie and folk tale has a Folklore Book page (and every hero can talk)', !noPage.length, noPage.join(', '));
-  check('every hero unlocks from a real scene', Object.values(HEROES).every(h => !h.unlock || STORY[h.unlock]));
+  check('every hero unlocks from a real scene', Object.values(HEROES).every(h => !h.unlock || [h.unlock].flat().every(k => STORY[k])));
+  check('every boss in every chapter exists', ACTS.every(A => A.bosses.every(k => ENEMIES[k]?.boss) && [...A.early, ...A.normal, ...A.elites].flat().every(k => ENEMIES[k])));
+  const arts = [...Object.values(ENEMIES).flatMap(d => [d.art, d.phase2?.art]), ...Object.values(EVENTS).map(e => e.art), ...Object.values(FOLKLORE).map(f => f.art), ...Object.values(HEROES).map(h => h.art)].filter(Boolean);
+  check('every picture exists', arts.every(k => ART[k]), arts.filter(k => !ART[k]).join(', '));
   const big = Object.keys(ENEMIES).filter(k => ENEMIES[k].boss || ENEMIES[k].elite);
   check('every boss and elite has a first-meeting scene and a line for later meetings', big.every(k => STORY[k] && ENEMIES[k].taunts?.[0]), big.join(', '));
   check('every boss has a scene for when it is beaten', big.filter(k => ENEMIES[k].boss).every(k => STORY[`${k}Beaten`]));
@@ -243,18 +319,22 @@ function botTurn(C) {
 const RANK = { rare: 3, uncommon: 2, common: 1 };
 function botRun(seed, hero = 'moko') {
   const run = newRun(seed, { hero }), hpLost = { fight: [], elite: [], boss: [] }, basic = HEROES[hero].deck[0];
-  for (let step = 0; step < 100; step++) {
+  let ch1 = false;
+  const faced = []; // [boss, beaten]
+  for (let step = 0; step < 200; step++) {
     const pref = n => ({ chest: 0, boss: 0, rest: run.hp < run.maxHp * 0.6 ? 0 : 4, elite: run.hp > run.maxHp * 0.7 ? 1 : 6, fight: 2, event: 2, shop: run.gold >= 120 ? 1 : 5 }[n.type]);
     const n = choices(run).reduce((a, b) => (pref(b) < pref(a) ? b : a));
     const type = enterNode(run, n.id);
     if (type === 'fight' || type === 'elite' || type === 'boss') {
       const C = startFight(run), hp0 = run.hp;
       for (let t = 0; t < 60 && !C.over; t++) botTurn(C);
-      if (C.over !== 'win') return { won: false, floor: run.floor, by: run.fight.enemies.join('+'), hpLost };
+      if (type === 'boss') faced.push([run.boss, C.over === 'win']);
+      if (C.over !== 'win') return { won: false, ch1, faced, act: run.act, floor: run.floor, by: run.fight.enemies.join('+'), hpLost };
       hpLost[type].push(hp0 - C.p.hp);
       const rw = fightWon(C);
       takeCard(run, [...rw.cards].sort((a, b) => RANK[CARDS[b].rarity] - RANK[CARDS[a].rarity])[0]);
-      if (type === 'boss') return { won: true, floor: run.floor, hp: run.hp, hpLost, score: run.score };
+      if (type === 'boss' && lastAct(run)) return { won: true, ch1, faced, hp: run.hp, hpLost, score: run.score };
+      if (type === 'boss') { ch1 = true; nextAct(run); }
     } else if (type === 'rest') {
       if (run.hp < run.maxHp * 0.7) rest(run); else { const i = run.deck.findIndex(c => canUpgrade(c) && CARDS[c.id].rarity !== 'starter'); upgradeCard(run, i >= 0 ? i : run.deck.findIndex(canUpgrade)); }
     } else if (type === 'shop') {
@@ -267,21 +347,24 @@ function botRun(seed, hero = 'moko') {
       if (res?.pending === 'pickRare') takeCard(run, run.pickRare[0]);
     }
   }
-  return { won: false, floor: run.floor, by: 'lost on the map' };
+  return { won: false, ch1, floor: run.floor, by: 'lost on the map' };
 }
 for (const hero of Object.keys(HEROES)) {
   const N = Number(process.argv[2]) || 400, results = [];
   for (let s = 0; s < N; s++) results.push(botRun('BOT' + s, hero));
-  const wins = results.filter(r => r.won), rate = wins.length / N;
+  const wins = results.filter(r => r.won), rate = wins.length / N, rate1 = results.filter(r => r.ch1).length / N;
   const deaths = {};
   for (const r of results) if (!r.won) deaths[r.by] = (deaths[r.by] ?? 0) + 1;
   const avg = a => (a.length ? (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) : '-');
   const lost = k => avg(results.flatMap(r => r.hpLost?.[k] ?? []));
-  console.log(`\n${HEROES[hero].name} bot over ${N} runs: beat the Soucouyant ${(rate * 100).toFixed(0)}%. HP lost per fight ${lost('fight')}, per elite ${lost('elite')}, boss ${lost('boss')}.`);
+  console.log(`\n${HEROES[hero].name} bot over ${N} runs: finished Chapter 1 ${(rate1 * 100).toFixed(0)}%, Chapter 2 ${(rate * 100).toFixed(0)}% (${(rate / rate1 * 100).toFixed(0)}% of those who got there). HP lost per fight ${lost('fight')}, per elite ${lost('elite')}, boss ${lost('boss')}.`);
+  const bossLine = Object.entries(results.flatMap(r => r.faced ?? []).reduce((a, [k, w]) => ({ ...a, [k]: [(a[k]?.[0] ?? 0) + w, (a[k]?.[1] ?? 0) + 1] }), {}));
+  console.log('Bosses beaten:', bossLine.map(([k, [w, n]]) => `${k} ${w}/${n} (${Math.round((100 * w) / n)}%)`).join(', '));
   console.log('Deaths by fight:', Object.entries(deaths).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', '));
-  console.log('Deaths by floor:', Object.entries(results.filter(r => !r.won).reduce((a, r) => ({ ...a, [r.floor]: (a[r.floor] ?? 0) + 1 }), {})).map(([k, v]) => `${k}:${v}`).join(' '));
-  // A plain greedy bot is a weak player. It should beat the act sometimes, not always: a human who plans does better.
-  check(`balance: the greedy ${HEROES[hero].name} bot wins between 25% and 65% of runs`, rate >= 0.25 && rate <= 0.65, `${(rate * 100).toFixed(0)}%`);
+  console.log('Deaths by floor:', Object.entries(results.filter(r => !r.won).reduce((a, r) => ({ ...a, [`${r.act}-${r.floor}`]: (a[`${r.act}-${r.floor}`] ?? 0) + 1 }), {})).map(([k, v]) => `${k}:${v}`).join(' '));
+  // A plain greedy bot is a weak player. It should finish each chapter sometimes, not always: a human who plans does better.
+  check(`balance: the greedy ${HEROES[hero].name} bot finishes Chapter 1 in 25% to 65% of runs`, rate1 >= 0.25 && rate1 <= 0.65, `${(rate1 * 100).toFixed(0)}%`);
+  check(`balance: and Chapter 2 in 40% to 80% of the runs that get there`, rate / rate1 >= 0.4 && rate / rate1 <= 0.8, `${(rate / rate1 * 100).toFixed(0)}%`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall ok');

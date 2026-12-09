@@ -39,33 +39,41 @@ const pool = (rarity, hero = 'moko') => Object.keys(CARDS).filter(k => CARDS[k].
 const hasCharm = (run, k) => run.charms.includes(k);
 const cardDef = c => { const d = CARDS[c.id]; return c.up && d.up ? { ...d, ...d.up, name: d.name + '+' } : d; };
 const canUpgrade = c => !c.up && !!CARDS[c.id].up;
+// The chapter you're on (1-based), and the boss waiting at the end of it (runs saved before the boss pool met the first one).
+const actOf = run => ACTS[(run?.act ?? 1) - 1];
+const bossOf = run => run.boss ?? actOf(run).bosses[0];
+const lastAct = run => (run.act ?? 1) >= ACTS.length;
+const actSeed = run => `${run.seed}/n${run.night}${(run.act ?? 1) > 1 ? `/a${run.act}` : ''}`; // Chapter 1 keeps the seeds it always had
 
 function newRun(seed, { daily = false, hero = 'moko' } = {}) {
   const H = HEROES[hero];
   const run = {
-    v: 1, seed: String(seed), daily, hero, night: 1, hp: H.hp, maxHp: H.hp, gold: 75, score: 0,
+    v: 1, seed: String(seed), daily, hero, night: 1, act: 1, hp: H.hp, maxHp: H.hp, gold: 75, score: 0,
     deck: H.deck.map(id => ({ id, up: false })), charms: [H.charm],
     stats: { fights: 0, elites: 0, bosses: 0, perfect: 0 }, rareBonus: 0, removeCost: TUNE.price.remove, nextFight: null,
     r: { cards: rng(seed + '/cards'), charms: rng(seed + '/charms') },
     bags: { common: bag(pool('common', hero)), uncommon: bag(pool('uncommon', hero)), rare: bag(pool('rare', hero)),
       charms: bag(Object.keys(CHARMS).filter(k => k !== H.charm && mine(CHARMS[k], hero))) },
   };
-  startNight(run);
+  startAct(run);
   return run;
 }
-// Each night is a fresh map with its own encounter and event bags. Later nights are harder (enemy scale).
-function startNight(run) {
-  const s = `${run.seed}/n${run.night}`;
+// Each chapter is a fresh map with its own encounter and event bags, and one boss from its pool. Later nights are
+// harder (enemy scale).
+function startAct(run) {
+  const s = actSeed(run), A = actOf(run), act = run.act ?? 1;
   Object.assign(run.r, { map: rng(s + '/map'), enc: rng(s + '/enc'), events: rng(s + '/events'), misc: rng(s + '/misc') });
-  Object.assign(run.bags, { early: bag(ACT.early.map(String)), normal: bag(ACT.normal.map(String)), elite: bag(ACT.elites.map(String)), events: bag(Object.keys(EVENTS).filter(k => EVENTS[k].npc !== (run.hero ?? 'moko'))) });
-  run.map = genMap(run.r.map);
+  const events = Object.keys(EVENTS).filter(k => EVENTS[k].npc !== (run.hero ?? 'moko') && (EVENTS[k].acts ?? [1]).includes(act));
+  Object.assign(run.bags, { early: bag(A.early.map(String)), normal: bag(A.normal.map(String)), elite: bag(A.elites.map(String)), events: bag(events) });
+  run.boss = pick(rng(s + '/boss'), A.bosses);
+  run.map = genMap(run.r.map, A.floors);
   Object.assign(run, { pos: null, floor: 0, fightsTonight: 0, lastEnc: null, fight: null, reward: null, shop: null, event: null });
 }
 function addScore(run, pts) { run.score += Math.round(pts * (1 + TUNE.score.nightMult * (run.night - 1))); }
 
 // ---------- The map: rows of rooms joined by paths that never cross ----------
-function genMap(r) {
-  const R = ACT.floors, COLS = TUNE.mapCols, nodes = [], edges = new Set();
+function genMap(r, R = ACTS[0].floors) {
+  const COLS = TUNE.mapCols, nodes = [], edges = new Set();
   const nodeAt = (row, col) => nodes.find(n => n.row === row && n.col === col) ?? nodes[nodes.push({ id: nodes.length, row, col, type: null, next: [] }) - 1];
   let firstStart = -1;
   for (let p = 0; p < TUNE.mapPaths; p++) {
@@ -130,7 +138,7 @@ function enterNode(run, id) {
 // ---------- Fights ----------
 function prepareFight(run, kind) {
   let enemies;
-  if (kind === 'boss') enemies = ACT.boss;
+  if (kind === 'boss') enemies = [bossOf(run), ...(ENEMIES[bossOf(run)].with ?? [])];
   else if (kind === 'elite') enemies = fromBag(run.bags.elite, run.r.enc).split(',');
   else {
     const b = run.fightsTonight < 3 ? run.bags.early : run.bags.normal;
@@ -156,7 +164,7 @@ function makeEnemy(C, key, i, scale) {
 }
 
 function startFight(run) {
-  const f = run.fight, s = `${run.seed}/n${run.night}/f${f.n}`, r = rng(s);
+  const f = run.fight, s = `${actSeed(run)}/f${f.n}`, r = rng(s);
   const scale = 1 + TUNE.nightScale * (run.night - 1);
   const C = {
     run, kind: f.kind, r, ai: rng(s + '/ai'), turn: 0, played: 0, phase: 'player', over: null, log: [], hpStart: run.hp, loot: 0, x2: false,
@@ -206,7 +214,7 @@ function intentOf(C, e) {
     if (o.might) info.buff = true;
     if ((o.heal && canHeal(C, e)) || o.mend) info.heal = true;
     if (o.burnBoss) info.burnBoss = true;
-    if (o.salted || o.shaken || o.burn || o.addCard) info.debuff = true;
+    if (o.salted || o.shaken || o.burn || o.addCard || o.grab || o.pull || o.capsize) info.debuff = true;
   }
   return info;
 }
@@ -238,7 +246,7 @@ function afterHp(C, u) {
     if (p2 && u.phase === 1 && u.hp <= u.maxHp * p2.at) { // the Soucouyant sheds her skin
       Object.assign(u, { phase: 2, step: 0, guard: 0, name: p2.name, art: p2.art });
       chooseIntent(C, u);
-      C.log.push({ t: 'phase', e: u.i, text: ENEMIES[u.key].taunts?.[1] });
+      C.log.push({ t: 'phase', e: u.i, text: ENEMIES[u.key].taunts?.[1], banner: p2.banner });
       if (p2.spawn) { const m = makeEnemy(C, p2.spawn, C.enemies.length, u.scale); C.enemies.push(m); chooseIntent(C, m); }
     }
     return;
@@ -250,7 +258,8 @@ function afterHp(C, u) {
   u.intent = null;
   C.log.push({ t: 'die', e: u.i });
   const d = ENEMIES[u.key];
-  if (d.tornBurn) for (const b of bosses(C)) addStatus(C, b, 'burn', d.tornBurn);
+  for (const [k, n] of Object.entries(d.onDie ?? {})) for (const b of bosses(C)) addStatus(C, b, k, n);
+  if (u.held?.length) { C.log.push({ t: 'release', e: u.i, n: u.held.length }); for (const c of u.held.splice(0)) (C.hand.length < 10 ? C.hand : C.discard).push(c); }
   if (hasCharm(C.run, 'coffinShoes')) addStatus(C, C.p, 'boast', 1);
   if (bosses(C).length) return;
   for (const m of alive(C)) { Object.assign(m, { hp: 0, dead: true, intent: null }); C.log.push({ t: 'die', e: m.i }); } // minions go with their boss
@@ -294,7 +303,8 @@ function startTurn(C) {
   if (P.powers.spirit) P.st.might += P.powers.spirit;
   if (P.powers.blessing) P.guard += P.powers.blessing;
   if (P.powers.drum) addStatus(C, P, 'boast', P.powers.drum);
-  drawCards(C, heroOf(C.run).draw);
+  drawCards(C, heroOf(C.run).draw - (P.short ?? 0));
+  P.short = 0;
 }
 
 // ---------- Cards ----------
@@ -315,6 +325,7 @@ function playCard(C, i, ti) {
   C.hand.splice(i, 1);
   C.played++;
   C.log.push({ t: 'play', card: c, played: C.played, target: needsTarget(c) ? target.i : null });
+  if (C.turn === 1 && C.played === 1 && d.type === 'skill') for (const e of alive(C)) if (ENEMIES[e.key].turncoat) turncoat(C, e);
   const pay = d.type === 'attack' && paysOut(C), spent = C.p.st.boast; // a payout spends the Boast you had, not what this card adds
   if (pay) C.log.push({ t: 'payout' });
   C.x2 = pay;
@@ -333,6 +344,12 @@ function playCard(C, i, ti) {
   if (C.p.powers.band && !C.over) hurt(C, pick(C.r, alive(C)), C.p.powers.band);
   (d.fade || d.type === 'power' ? C.faded : C.discard).push(c);
   return true;
+}
+// Ti Bolom serves whoever moves first: a Skill as your first card turns it on the other jumbies, then it runs off.
+function turncoat(C, e) {
+  C.log.push({ t: 'turn', e: e.i });
+  for (const t of alive(C)) if (t !== e) hurt(C, t, Math.round(ENEMIES[e.key].turncoat * e.scale));
+  if (!e.dead) { e.hp = 0; afterHp(C, e); }
 }
 function playerOps(C, ops, target) {
   const P = C.p;
@@ -362,9 +379,17 @@ function playerOps(C, ops, target) {
 function heal(C, u, n) { n = Math.min(n, u.maxHp - u.hp); if (n > 0) { u.hp += n; C.log.push({ t: 'heal', e: u.i, n }); } }
 function enemyOps(C, e, ops) {
   const P = C.p;
+  let landed = 0;
   for (const o of ops) {
     if (C.over) return;
-    if (o.dmg != null) for (let h = 0; h < (o.hits ?? 1) && !C.over; h++) hurt(C, P, dmgCalc(e, P, Math.round(o.dmg * e.scale)));
+    if (o.dmg != null) for (let h = 0; h < (o.hits ?? 1) && !C.over; h++) landed += hurt(C, P, dmgCalc(e, P, Math.round(o.dmg * e.scale)));
+    if (o.capsize && landed > 0) { P.short = (P.short ?? 0) + o.capsize; C.log.push({ t: 'capsize', n: o.capsize }); }
+    for (let n = 0; n < (o.grab ?? o.pull ?? 0); n++) { // the next card you'd draw (or the last one you played)
+      const c = (C.draw.length ? C.draw : C.discard).pop();
+      if (!c) break;
+      if (o.grab) (e.held ??= []).push(c); else C.faded.push(c);
+      C.log.push({ t: o.grab ? 'grab' : 'pull', e: e.i, card: c.id });
+    }
     if (o.guard) e.guard += o.guard;
     if (o.might) e.st.might += o.might;
     if (o.heal && canHeal(C, e)) heal(C, e, Math.round(o.heal * e.scale));
@@ -426,7 +451,7 @@ function cardOffer(run, kind, n = 3) {
   const t = TUNE.rarity[kind], ids = [];
   let gotRare = false;
   for (let k = 0; k < n; k++) {
-    const rarity = rand(run.r.cards) < t.rare + run.rareBonus ? 'rare' : rand(run.r.cards) < t.uncommon ? 'uncommon' : 'common';
+    const rarity = rand(run.r.cards) < t.rare + run.rareBonus + (hasCharm(run, 'feather') ? 0.06 : 0) ? 'rare' : rand(run.r.cards) < t.uncommon ? 'uncommon' : 'common';
     gotRare ||= rarity === 'rare';
     ids.push(fromBag(run.bags[rarity], run.r.cards, x => ids.includes(x)));
   }
@@ -525,11 +550,18 @@ function eventOutcome(run, out) {
   return res;
 }
 
-// After the boss: dawn. Walk another night (harder, full heal, the score multiplier rises) or go home.
+// After a chapter's boss: midnight, and on to the next chapter with a full heal. After the last one: dawn. Walk another
+// night from Chapter 1 (harder, full heal, the score multiplier rises) or go home.
+function nextAct(run) {
+  run.act = (run.act ?? 1) + 1;
+  run.hp = run.maxHp;
+  startAct(run);
+}
 function nextNight(run) {
   run.night++;
+  run.act = 1;
   run.hp = run.maxHp;
-  startNight(run);
+  startAct(run);
 }
 
 // ---------- Card text (built from the ops, so upgrades and Might always read right) ----------

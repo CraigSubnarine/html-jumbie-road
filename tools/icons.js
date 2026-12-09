@@ -15,6 +15,8 @@ const PICK = {
   gun: 'revolver', cape: 'cape', shout: 'shouting', whistle: 'whistle', coffin: 'coffin', money: 'coins', thunder: 'lightning-storm',
   lightning: 'lightning-branches', scroll: 'scroll-unfurled', skull: 'skull-crossed-bones', crown: 'crowned-skull', quill: 'quill-ink',
   hat: 'sombrero', bolt: 'skull-bolt',
+  // Chapter 2
+  feather: 'feather-necklace',
 };
 
 const authors = new Set(), out = {};

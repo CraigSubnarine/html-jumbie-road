@@ -77,6 +77,7 @@ async function act(T, seenViews, opts = {}) {
     if (i >= 0) seenViews.add('bought');
   } else if (v === 'rest') await tap('[data-action=rest]');
   else if (v === 'chest') await tap('[data-action=chestOk]');
+  else if (v === 'midnight') await tap('[data-action=nextAct]');
 }
 
 async function phone(browser) {
@@ -103,7 +104,8 @@ async function phone(browser) {
   check('phone: Skip ends the story and opens the map', (await view()) === 'map');
   check('phone: Anansi and the Moko Jumbie are in the Folklore Book', await page.evaluate(() => JSON.parse(localStorage.getItem('jr-book')).join() === 'moko,anansi'));
   const starts = await page.locator('.node.can').count();
-  check('phone: the map offers at least two ways to start, and the Soucouyant at the top', starts >= 2 && (await page.locator('.node.boss').count()) === 1, `${starts} starts`);
+  const top = await page.evaluate(() => ({ boss: jr.run.boss, shown: document.querySelectorAll('.node.boss .bossart svg').length, says: document.querySelector('.maphead p')?.textContent }));
+  check("phone: the map offers at least two ways to start, and shows this run's boss at the top", starts >= 2 && ['soucouyant', 'horse'].includes(top.boss) && top.shown === 1 && top.says.includes(top.boss === 'horse' ? 'Three-Foot Horse' : 'Soucouyant'), `${starts} starts, ${JSON.stringify(top)}`);
   check('phone: the map fits the width', await fitsWidth());
   await shot('phone-02-map.png');
 
@@ -179,27 +181,36 @@ async function phone(browser) {
   await tap('#deckScreen [data-action=closeDeck]');
   check('phone: closing the deck goes back to the fight', (await view()) === 'fight');
 
-  // A whole run to dawn, through every kind of room.
+  // A whole run to dawn: Chapter 1, midnight, then Chapter 2, through every kind of room.
   const seenViews = new Set(), shots = new Set(['fight']);
-  for (let n = 0; n < 2500 && (await view()) !== 'dawn'; n++) {
+  let ch2 = null;
+  for (let n = 0; n < 6000 && (await view()) !== 'dawn'; n++) {
     await idle();
-    const v = await view();
+    const v = await view(), act2 = await page.evaluate(() => jr.run?.act === 2);
     if (v === 'over') break;
     if (!shots.has(v) && v !== 'map') { shots.add(v); await shot(`phone-05-${v}.png`); }
-    if (v === 'fight' && !shots.has('boss') && (await page.evaluate(() => jr.C?.kind === 'boss'))) { shots.add('boss'); await idle(); await shot('phone-06-boss.png'); }
+    if (v === 'map' && act2 && !shots.has('map2')) {
+      shots.add('map2');
+      ch2 = await page.evaluate(() => ({ title: document.querySelector('.maphead h2')?.textContent, sky: document.getElementById('sky').className, rest: roomName('rest'), boss: jr.run.boss }));
+      await shot('phone-06b-map2.png');
+    }
+    const boss = v === 'fight' && (await page.evaluate(() => jr.C?.kind === 'boss' && `boss${jr.run.act}`));
+    if (boss && !shots.has(boss)) { shots.add(boss); await idle(); await shot(`phone-06-${boss}.png`); }
     await act(T, seenViews, { god: true });
   }
   const end = await view();
-  check('phone: a whole run reaches dawn after the Soucouyant', end === 'dawn', `ended on ${end}`);
+  check('phone: a whole run reaches dawn after both chapters', end === 'dawn', `ended on ${end}`);
+  check('phone: between the chapters, midnight', seenViews.has('midnight'));
+  check("phone: Chapter 2 has its own map, sky, rest stop and boss", ch2?.title === 'The High Woods and the River' && ch2.sky === 'act2' && ch2.rest === "Cousin Dolly's Hut" && ['massa', 'lusca'].includes(ch2.boss), JSON.stringify(ch2));
   const rooms = ['reward', 'event', 'shop', 'rest', 'chest'].filter(r => !seenViews.has(r));
   check('phone: the run visited a reward, an event, the shop, a rest and the treasure', !rooms.length, `missed ${rooms.join(', ')}`);
-  check('phone: beating the Soucouyant counts on the run (score and stats)', await page.evaluate(() => jr.run.stats.bosses === 1 && jr.run.score > 400));
-  check('phone: beating the Soucouyant unlocks the Midnight Robber', await page.evaluate(() => JSON.parse(localStorage.getItem('jr-told')).includes('soucouyantBeaten')));
-  check('phone: dawn says the next chapter is coming', /High Woods and the River/.test(await page.evaluate(() => document.querySelector('.soon')?.textContent)));
+  check('phone: beating both bosses counts on the run (score and stats)', await page.evaluate(() => jr.run.stats.bosses === 2 && jr.run.score > 800));
+  check("phone: beating Chapter 1's boss unlocks the Midnight Robber", await page.evaluate(() => JSON.parse(localStorage.getItem('jr-told')).some(k => k === 'soucouyantBeaten' || k === 'horseBeaten')));
+  check('phone: dawn says the next chapter is coming', /The Great House/.test(await page.evaluate(() => document.querySelector('.soon')?.textContent)));
   await shot('phone-07-dawn.png');
   await tap('[data-action=nextNight]');
-  const n2 = await page.evaluate(() => ({ night: jr.run.night, hp: jr.run.hp === jr.run.maxHp, where: document.getElementById('where').textContent }));
-  check('phone: Walk another night: night 2, fully healed, a fresh map', n2.night === 2 && n2.hp && n2.where.includes('Night 2') && (await view()) === 'map', JSON.stringify(n2));
+  const n2 = await page.evaluate(() => ({ night: jr.run.night, act: jr.run.act, hp: jr.run.hp === jr.run.maxHp, where: document.getElementById('where').textContent }));
+  check('phone: Walk another night: night 2 from Chapter 1, fully healed, a fresh map', n2.night === 2 && n2.act === 1 && n2.hp && n2.where.includes('Night 2 · Ch 1') && (await view()) === 'map', JSON.stringify(n2));
 
   // Saves: leave mid-fight, come back with Continue, and the same fight starts over from its first turn.
   await tap('.node.can');
@@ -225,7 +236,7 @@ async function phone(browser) {
   }
   await page.waitForFunction(() => jr.state === 'over', null, { timeout: 15000 }).catch(() => {});
   const over = await page.evaluate(() => ({ shown: !document.getElementById('over').hidden, title: document.getElementById('overTitle').textContent, who: document.getElementById('overWho').textContent, score: document.getElementById('overScore').textContent, saved: !!localStorage.getItem('jr-run') }));
-  check('phone: losing shows The road ends, where you fell, how close it was, and the score', over.shown && over.title === 'THE ROAD ENDS' && /Night 2, floor \d+/.test(over.who) && /HP left/.test(over.who) && /Score \d/.test(over.score), JSON.stringify(over));
+  check('phone: losing shows The road ends, where you fell, how close it was, and the score', over.shown && over.title === 'THE ROAD ENDS' && /Night 2, chapter 1, floor \d+/.test(over.who) && /HP left/.test(over.who) && /Score \d/.test(over.score), JSON.stringify(over));
   check('phone: a lost run is no longer saved', !over.saved);
   await shot('phone-08-over.png');
   await tap('#over [data-action=again]');
@@ -247,12 +258,13 @@ async function phone(browser) {
   await tap('#pauseBtn');
   await tap('#pause [data-action=menu]');
   const bk = await page.evaluate(() => document.getElementById('bookBtn').textContent);
-  check('phone: the menu shows how much of the Folklore Book you found', /Folklore Book \((\d+)\/16\)/.test(bk) && Number(bk.match(/\((\d+)/)[1]) >= 8, bk);
+  const pages = await page.evaluate(() => Object.keys(FOLKLORE).length);
+  check('phone: the menu shows how much of the Folklore Book you found', bk.includes(`/${pages})`) && Number(bk.match(/\((\d+)/)[1]) >= 12, bk);
   await tap('#bookBtn');
   await shot('phone-10-book.png');
-  await tap('#book [data-page="soucouyant"]');
+  await tap('#book [data-page="douen"]'); // every run meets douens (the boss may be either one)
   const pg = await page.evaluate(() => document.querySelector('#book .page')?.textContent ?? '');
-  check('phone: a Folklore Book page tells the story and credits the islands', /Soucouyant/.test(pg) && /Trinidad/.test(pg) && /On the road/.test(pg), pg.slice(0, 80));
+  check('phone: a Folklore Book page tells the story and credits the islands', /Douen/.test(pg) && /Trinidad/.test(pg) && /On the road/.test(pg), pg.slice(0, 80));
   await shot('phone-11-page.png');
   await tap('#book [data-action=back]');
   check('phone: Back from the book returns to the menu', await visible(page, 'main'));

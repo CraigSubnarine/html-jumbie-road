@@ -13,7 +13,7 @@ let best = store.get('jr-best', 0);
 const seenHints = new Set(store.get('jr-hints', []));
 const told = new Set(store.get('jr-told', [])); // story scenes already played
 const book = new Set(store.get('jr-book', []).map(k => (k === 'hero' ? 'moko' : k))); // Folklore Book pages found (the Moko Jumbie's page was 'hero')
-const heroesOpen = () => Object.keys(HEROES).filter(k => !HEROES[k].unlock || told.has(HEROES[k].unlock));
+const heroesOpen = () => Object.keys(HEROES).filter(k => !HEROES[k].unlock || [HEROES[k].unlock].flat().some(u => told.has(u)));
 
 // ---------- Sound: Kenney samples for hits (assets/sound), synth notes for the rest. Phones only allow sound after a tap, so it starts on the first one. ----------
 let audio;
@@ -141,6 +141,7 @@ function showScreen(id, push = false) {
 function back() { const to = nav.pop() ?? (app.state === 'paused' ? 'pause' : app.state === 'over' ? 'over' : 'main'); showScreen(to, false); nav.length = 0; }
 function updateMain() {
   const saved = savedRun();
+  $('sky').className = '';
   $('contBtn').hidden = !saved;
   $('newBtn').className = saved ? '' : 'primary';
   $('newBtn').textContent = 'New run';
@@ -265,7 +266,8 @@ function gameOver(won) {
 }
 
 // ---------- Drawing ----------
-const ROOM = { fight: 'Jumbies', elite: 'Strong jumbie', event: 'Folk tale', rest: "Tantie's Porch", shop: 'The Parlour', chest: 'Treasure', boss: 'The Soucouyant' };
+const ROOM = { fight: 'Jumbies', elite: 'Strong jumbie', event: 'Folk tale', chest: 'Treasure' };
+const roomName = k => (k === 'boss' ? `The ${ENEMIES[bossOf(run)].name}` : actOf(run)[k]?.name ?? ROOM[k]); // rest and shop change with the chapter
 const stName = k => STATUS_NAME[k] ?? k[0].toUpperCase() + k.slice(1); // Salted, Shaken, Burn, Might, Boast
 const STS = [['salted', 'salt'], ['shaken', 'debuff'], ['burn', 'fire'], ['might', 'buff'], ['boast', 'shout']];
 const pic = k => PIC[k] ?? ICON[k] ?? ''; // the big game-icons.net picture (js/icons.js), else our line icon
@@ -288,9 +290,11 @@ function render() {
   const v = view();
   renderHud();
   $('stage').className = 'v-' + v;
+  $('sky').className = `act${run.act ?? 1}`;
   $('stage').innerHTML = VIEWS[v](); // built from game data only (never player input)
   if (v === 'fight') { fitField(); fitHand(); fightTip(); } else placeTip(null);
   if (v === 'dawn' && !run.toldDawn) { run.toldDawn = true; story('dawn'); }
+  if (v === 'midnight' && !run.toldMidnight) { run.toldMidnight = true; story('midnight'); }
   if (v === 'map') drawMap();
   else $('stage').querySelector('.scroll')?.scrollTo(0, 0);
   if (v !== 'fight') saveRun(); // the run saves at every step outside a fight
@@ -304,6 +308,7 @@ function view() {
   if (run.room === 'shop') return 'shop';
   if (run.room === 'rest') return 'rest';
   if (run.chest) return 'chest';
+  if (run.midnight) return 'midnight';
   if (run.dawn) return 'dawn';
   return 'map';
 }
@@ -311,7 +316,8 @@ function renderHud() {
   const hp = C ? C.p.hp : run.hp, max = C ? C.p.maxHp : run.maxHp;
   $('hpStat').innerHTML = `${ICON.heart}<span>${hp}/${max}</span>`;
   $('goldStat').innerHTML = `${ICON.gold}<span>${run.gold}</span>`;
-  $('where').innerHTML = `<b>Night ${run.night}${run.daily ? ' · Daily' : ''}</b><br>${run.floor ? `Floor ${run.floor}/${ACT.floors + 1}` : 'Dusk'} · ${run.score.toLocaleString()} pts`;
+  const A = actOf(run);
+  $('where').innerHTML = `<b>Night ${run.night} · Ch ${run.act ?? 1}${run.daily ? ' · Daily' : ''}</b><br>${run.floor ? `Floor ${run.floor}/${A.floors + 1}` : A.time} · ${run.score.toLocaleString()} pts`;
   $('deckBtn').innerHTML = `${ICON.deck}<span>${run.deck.length}</span>`;
   $('pauseBtn').innerHTML = ICON.pause;
   $('charms').innerHTML = run.charms.map(k => `<button class="charm" data-charm="${k}" aria-label="${CHARMS[k].name}">${pic(CHARMS[k].icon)}</button>`).join('');
@@ -319,9 +325,9 @@ function renderHud() {
 }
 
 const VIEWS = {
-  map: () => `<div class="view"><div class="maphead"><h2>${ACT.name}</h2>
-      <p>${run.pos == null ? 'Night falls. Pick where to start, at the bottom.' : 'Pick your next step.'}</p>
-      <div class="legend">${['fight', 'elite', 'event', 'rest', 'shop', 'chest'].map(k => `<span class="${k}">${ICON[k]}${ROOM[k]}</span>`).join('')}</div></div>
+  map: () => `<div class="view"><div class="maphead"><h2>${actOf(run).name}</h2>
+      <p>${run.pos == null ? `${(run.act ?? 1) > 1 ? 'Midnight.' : 'Night falls.'} Pick where to start, at the bottom.` : 'Pick your next step.'} <b>${roomName('boss')}</b> waits at the top.</p>
+      <div class="legend">${['fight', 'elite', 'event', 'rest', 'shop', 'chest'].map(k => `<span class="${k}">${ICON[k]}${roomName(k)}</span>`).join('')}</div></div>
     <div id="mapScroll"><div id="mapInner"></div></div></div>`,
 
   fight: () => {
@@ -341,7 +347,7 @@ const VIEWS = {
     const rw = run.reward, ids = rw ? rw.cards : run.pickRare;
     const charm = rw?.charm && CHARMS[rw.charm];
     return `<div class="view scroll">
-      <h2>${!rw ? 'Old knowledge' : rw.kind === 'boss' ? 'The Soucouyant falls!' : 'Victory!'}</h2>
+      <h2>${!rw ? 'Old knowledge' : rw.kind === 'boss' ? `The ${ENEMIES[bossOf(run)].name} falls!` : 'Victory!'}</h2>
       ${rw ? `<p class="gain">${ICON.gold} +${rw.gold} gold</p>` : '<p>The roots whisper. Learn one of these:</p>'}
       ${charm ? `<p class="gain">${pic(charm.icon)} ${charm.name}: ${chips(charm.text)}</p>` : ''}
       ${rw ? '<p>Add a card to your deck:</p>' : ''}
@@ -375,7 +381,7 @@ const VIEWS = {
 
   shop: () => {
     const s = run.shop;
-    return `<div class="view scroll"><h2>The Parlour</h2><p>Miss Ivy sells a little of everything from her front room. Tap something to buy it.</p>
+    return `<div class="view scroll"><h2>${actOf(run).shop.name}</h2><p>${actOf(run).shop.text}</p>
       <div class="cards">${s.cards.map((w, i) => `<div class="ware ${w.sold ? 'sold' : ''}">${cardHtml({ id: w.id, up: false }, { attr: `data-buy="${i}" ${w.sold ? 'disabled' : ''}`, cls: 'big' })}
         <span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : `${ICON.gold}${w.price}`}</span></div>`).join('')}</div>
       <div class="stack">${s.charms.map((w, i) => { const ch = CHARMS[w.key]; return `<button class="charmware ${w.sold ? 'sold' : ''}" data-buycharm="${i}" ${w.sold ? 'disabled' : ''}>${pic(ch.icon)}<div><b>${ch.name}</b><span>${chips(ch.text)}</span></div><span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : ICON.gold + w.price}</span></button>`; }).join('')}
@@ -383,8 +389,8 @@ const VIEWS = {
         <button class="primary" data-action="leave">Leave</button></div></div>`;
   },
 
-  rest: () => `<div class="view scroll"><div class="pic" style="color:#7af2a0;width:90px;height:90px">${ICON.rest}</div><h2>Tantie's Porch</h2>
-    <p>The porch light is on and there's bush tea on the stove. Tantie says you can stay till you're ready.</p>
+  rest: () => `<div class="view scroll"><div class="pic" style="color:#7af2a0;width:90px;height:90px">${ICON.rest}</div><h2>${actOf(run).rest.name}</h2>
+    <p>${actOf(run).rest.text}</p>
     <div class="stack"><button class="opt" data-action="rest"><b>Rest</b><span>Heal ${Math.min(restHeal(run), run.maxHp - run.hp)} HP</span></button>
       <button class="opt" data-action="practise" ${run.deck.some(canUpgrade) ? '' : 'disabled'}><b>Practise</b><span>Upgrade a card</span></button></div></div>`,
 
@@ -396,19 +402,26 @@ const VIEWS = {
       <button class="primary" data-action="chestOk">Continue</button></div>`;
   },
 
+  // Between chapters: the next one starts at midnight, with a full heal.
+  midnight: () => `<div class="view scroll"><div class="pic">${ART[heroOf(run).art]}</div><h2>Midnight</h2>
+    <p>The church bell strikes twelve. ${actOf(run).name} is behind you. Next: <b>${ACTS[run.act ?? 1].name}</b>.</p>
+    <p class="gain">${ICON.heart} Full heal</p>
+    <div class="stack"><button class="opt primary" data-action="nextAct"><b>Walk on</b><span style="color:#5a3a10">Chapter ${(run.act ?? 1) + 1}. The jumbies here are stronger.</span></button></div></div>`,
+
   dawn: () => `<div class="view scroll"><div class="pic">${ART[heroOf(run).art]}</div><h2>J'ouvert morning!</h2>
-    <p>The sun comes up over the village and the jumbies flee. You made it through night ${run.night}.</p>
+    <p>The sun comes up and the jumbies flee back into the bush. You made it through night ${run.night}.</p>
     <p class="gain">Score ${run.score.toLocaleString()}</p>
     <div class="stack"><button class="opt primary" data-action="nextNight"><b>Walk another night</b><span style="color:#5a3a10">Full heal. Jumbies are 20% stronger, and every point is worth more.</span></button>
       <button class="opt" data-action="home"><b>Go home</b><span>End the run here and post your score</span></button></div>
-    <p class="soon">Next chapter: <b>The High Woods and the River</b>. Coming soon.</p></div>`,
+    <p class="soon">Next chapter: <b>The Great House</b>. Coming soon.</p></div>`,
 };
 
 function unitHtml(u, aiming = false, aimed = false) {
   const p = u.isPlayer, d = !p && ENEMIES[u.key];
-  const cls = ['unit', p ? 'hero' : '', d?.elite ? 'elite' : '', d?.boss ? 'boss' : '', d?.minion ? 'minion' : '', u.dead ? 'dead' : '', aiming && !u.dead && !p ? 'target' : '', aimed ? 'aim' : ''].join(' ');
+  const cls = ['unit', p ? 'hero' : '', d?.elite ? 'elite' : '', d?.boss ? 'boss' : '', d?.flat ? 'flat' : '', u.dead ? 'dead' : '', aiming && !u.dead && !p ? 'target' : '', aimed ? 'aim' : ''].join(' ');
   const sts = STS.filter(([k]) => u.st[k] > 0).map(([k, icon]) => `<span class="st ${k}">${ICON[icon]}${u.st[k]}</span>`).join('')
-    + (p ? Object.entries(u.powers).map(([k, n]) => `<span class="st pow">${ICON[CARDS[k === 'band' ? 'steelBand' : k].icon]}${n}</span>`).join('') : '');
+    + (p ? Object.entries(u.powers).map(([k, n]) => `<span class="st pow">${ICON[CARDS[k === 'band' ? 'steelBand' : k].icon]}${n}</span>`).join('')
+      : u.held?.length ? `<span class="st held">${ICON.deck}${u.held.length}</span>` : ''); // a grabbing hand shows how many of your cards it holds
   const H = heroOf(run);
   return `<button class="${cls} ${p && paysOut(C) ? 'pay' : ''}" id="u-${p ? 'p' : u.i}" data-unit="${p ? 'p' : u.i}" aria-label="${p ? H.name : u.name}">
     ${p ? '<div class="intent you">YOU</div>' : intentHtml(u)}
@@ -436,8 +449,12 @@ function intentWords(e) {
     if (o.burnBoss) out.push(`She gets Burn ${o.burnBoss}`);
     for (const k of ['salted', 'shaken', 'burn']) if (o[k]) out.push(`You get ${STATUS_NAME[k]} ${o[k]}`);
     if (o.addCard) out.push(`Adds ${o.addCard[1]} ${CARDS[o.addCard[0]].name} to your deck`);
+    if (o.grab) out.push(`Grabs ${o.grab} of your cards`);
+    if (o.pull) out.push(`Pulls ${o.pull} of your cards into the river`);
+    if (o.capsize) out.push(`If it hits you, you draw ${o.capsize} fewer next turn`);
   }
-  if (mv.note) out.push(mv.note);
+  const note = mv.note ?? ENEMIES[e.key].note;
+  if (note) out.push(note);
   return out.join(' · ');
 }
 // A fighter's bubble: name and what it has on it now, its next move (jumbies) or powers (you), then what each keyword means.
@@ -447,7 +464,7 @@ function unitTip(u) {
   return `<b>${p ? heroOf(run).name : u.name}</b>${p ? ` · ${u.hp}/${u.maxHp} HP` : ''} ${chips(has)}`
     + (p && paysOut(C) ? '<br><b>Ready to pay out:</b> your next attack deals double.' : '')
     + (p ? Object.entries(u.powers).map(([k, n]) => `<br><b>${POWERS[k].name}:</b> ${chips(POWERS[k].text(n))}`).join('')
-      : `<br>Next: <b>${moveOf(u).name}</b> · ${chips(next)}`)
+      : `<br>Next: <b>${moveOf(u).name}</b> · ${chips(next)}${u.held?.length ? `<br>Holding: <b>${u.held.map(c => CARDS[c.id].name).join(', ')}</b>` : ''}`)
     + kwHtml(`${has} ${next}`);
 }
 function cardTip() {
@@ -474,7 +491,7 @@ function fitHand() {
 
 // The map: rows from the bottom (dusk) to the Soucouyant at the top. Paths never cross.
 function drawMap() {
-  const box = $('mapInner'), W = Math.min($('mapScroll').clientWidth, 520), RH = 66, H = (ACT.floors + 1) * RH + 40;
+  const box = $('mapInner'), W = Math.min($('mapScroll').clientWidth, 520), RH = 66, H = (actOf(run).floors + 1) * RH + 40;
   Object.assign(box.style, { width: `${W}px`, height: `${H}px` });
   const N = run.map.nodes, can = new Set(choices(run).map(n => n.id)), done = new Set(run.path);
   const walked = new Set(run.path.slice(1).map((id, k) => `${run.path[k]}>${id}`));
@@ -490,7 +507,7 @@ function drawMap() {
     + N.map(n => {
       const p = at(n);
       return `<button class="node ${n.type} ${done.has(n.id) ? 'done' : ''} ${n.id === run.pos ? 'here' : ''} ${can.has(n.id) ? 'can' : ''}" data-node="${n.id}"
-        style="left:${p.x}px;top:${p.y}px" ${can.has(n.id) ? '' : 'disabled'} aria-label="${ROOM[n.type]}" title="${ROOM[n.type]}">${ICON[n.type]}</button>`;
+        style="left:${p.x}px;top:${p.y}px" ${can.has(n.id) ? '' : 'disabled'} aria-label="${roomName(n.type)}" title="${roomName(n.type)}">${n.type === 'boss' ? `<span class="bossart">${ART[ENEMIES[bossOf(run)].art]}</span>` : ICON[n.type]}</button>`;
     }).join('');
   const here = run.pos == null ? null : N[run.pos], ms = $('mapScroll');
   ms.scrollTop = (here ? at(here).y : H) - ms.clientHeight * 0.72;
@@ -584,9 +601,14 @@ function flushLog() {
     }
     else if (L.t === 'die') { later(() => { ghostOut(el); burst(el, 'smoke4', '#b8a8d8', 180); sfx.die(); }); }
     else if (L.t === 'act') restart(el, 'act');
-    else if (L.t === 'phase') { banner('She sheds her skin!'); speech(el, L.text, 900); boom(500, 0.2); buzz(80); nudge(); }
+    else if (L.t === 'phase') { banner(L.banner ?? 'She sheds her skin!'); speech(el, L.text, 900); boom(500, 0.2); buzz(80); nudge(); }
     else if (L.t === 'taunt') speech(el, L.text, C.kind === 'fight' ? 0 : 900); // elites and the boss get a 1s banner first
     else if (L.t === 'shuffle') pop($('drawPile'), 'Shuffled', 'st');
+    else if (L.t === 'grab') { pop(el, `Grabbed ${CARDS[L.card].name}!`, 'st', k); later(sfx.status); }
+    else if (L.t === 'pull') { pop(el, `${CARDS[L.card].name} into the river!`, 'st', k); later(sfx.status); }
+    else if (L.t === 'release') pop(el, L.n > 1 ? `${L.n} cards back!` : 'Card back!', 'heal', k + 1);
+    else if (L.t === 'capsize') { banner('Capsized!'); pop(unitEl('p'), `${L.n} fewer cards next turn`, 'st', 1); later(() => { nudge(); buzz(60); }); }
+    else if (L.t === 'turn') { banner('Ti Bolom turns on them!'); sfx.rhythm(); }
   }
 }
 
@@ -599,15 +621,16 @@ function beginFight() {
   busy = false;
   ui.info = null;
   aim = alive(C)[0].i;
-  for (const e of C.enemies) meet(e.key);
+  for (const e of C.enemies) meet(ENEMIES[e.key].page ?? e.key);
   const lead = C.kind !== 'fight' && C.enemies[0].key, scene = lead && STORY[lead] && !told.has(lead);
   if (scene) C.log = C.log.filter(l => l.t !== 'taunt'); // the scene says it instead
   else hint('drag', 'Drag a card onto a jumbie to play it. Tap a card to read it first.');
+  if (C.enemies.some(e => ENEMIES[e.key].turncoat)) hint('bolom', 'Ti Bolom serves whoever moves first. Play a Skill as your first card and it turns on the other jumbies.');
   render();
   deal();
   flushLog();
   if (scene) story(lead);
-  else if (lead) banner(C.kind === 'boss' ? 'The Soucouyant!' : ENEMIES[lead].name);
+  else if (lead) banner(C.kind === 'boss' ? `The ${ENEMIES[lead].name}!` : ENEMIES[lead].name);
 }
 function select(i) {
   if (busy || C.phase !== 'player' || C.over || i >= C.hand.length) return;
@@ -700,7 +723,7 @@ async function fightOver(myC) {
     }
     fightWon(myC);
     C = null;
-    if (boss) run.dawn = true;
+    if (boss) run[lastAct(run) ? 'dawn' : 'midnight'] = true; // after Chapter 1's boss, on to Chapter 2 at midnight
     sfx.win();
     if (run.reward.gold) setTimeout(sfx.coin, 450);
     busy = false;
@@ -710,7 +733,7 @@ async function fightOver(myC) {
     ui.newPages = [];
     const left = alive(myC), hp = left.reduce((a, e) => a + e.hp, 0), max = left.reduce((a, e) => a + e.maxHp, 0);
     const names = [...new Set(left.map(e => e.name))].join(' and ');
-    ui.lossText = `Night ${run.night}, floor ${run.floor} of ${ACT.floors + 1}. ${names} had ${hp} HP left${hp <= max * 0.25 ? '. So close!' : '.'}`;
+    ui.lossText = `Night ${run.night}, chapter ${run.act ?? 1}, floor ${run.floor} of ${actOf(run).floors + 1}. ${names} had ${hp} HP left${hp <= max * 0.25 ? '. So close!' : '.'}`;
     fightLost(myC);
     C = null;
     busy = false;
@@ -784,8 +807,12 @@ function closeDeck() {
 
 // ---------- Story: characters talk in a box with their portrait; the act card; the Folklore Book ----------
 const portrait = who => (PORTRAITS.includes(who) ? `<img src="assets/portraits/${who}.png" alt="">` : '');
-const talkHtml = (who, text) => `<div class="talkbox ${who === (run?.hero ?? 'moko') ? 'left' : 'right'}"><div class="face">${portrait(who)}</div>`
-  + `<div class="say"><b class="nm">${PEOPLE[who].name}</b><p>${text}</p><i class="more"></i></div></div>`;
+const talkHtml = (who, text) => {
+  const hero = run?.hero ?? 'moko';
+  if (who === 'you') who = hero; // a line either hero says
+  return `<div class="talkbox ${who === hero ? 'left' : 'right'}"><div class="face">${portrait(who)}</div>`
+    + `<div class="say"><b class="nm">${PEOPLE[who].name}</b><p>${text}</p><i class="more"></i></div></div>`;
+};
 let talking = null;
 // Plays a scene (STORY[key]): its lines the first time, its `again` lines after that. Tap to finish a line or go on.
 function story(key, done = () => {}) {
@@ -823,7 +850,8 @@ $('talk').addEventListener('click', e => (e.target.closest('#talkSkip') ? talkin
 function actCard() {
   const d = document.createElement('div');
   d.className = 'actcard';
-  d.innerHTML = `<small>Night ${run.night} · Dusk</small><b>${ACT.name}</b><span>${ACT.dusk[run.night > 1 ? 1 : 0]}</span>`;
+  const A = actOf(run);
+  d.innerHTML = `<small>Night ${run.night} · Chapter ${run.act ?? 1} · ${A.time}</small><b>${A.name}</b><span>${A.dusk[run.night > 1 ? 1 : 0]}</span>`;
   d.addEventListener('animationend', () => d.remove());
   $('fx').append(d);
 }
@@ -988,6 +1016,7 @@ $('game').addEventListener('click', e => {
   if (a === 'shopRemove') { if (run.gold < run.removeCost) { buzz(30); return toast("You don't have enough gold."); } ui.pick = 'shopRemove'; return render(); }
   if (a === 'leave') { run.room = null; run.shop = null; return render(); }
   if (a === 'chestOk') { run.chest = null; return render(); }
+  if (a === 'nextAct') { nextAct(run); Object.assign(run, { midnight: false, toldMidnight: false, path: [], room: null }); jingle([392, 523, 659, 784], 110); render(); return actCard(); }
   if (a === 'nextNight') { nextNight(run); Object.assign(run, { dawn: false, toldDawn: false, path: [], room: null }); jingle([523, 659, 784, 1047, 1319], 90); render(); return actCard(); }
   if (a === 'home') return gameOver(true);
 });
