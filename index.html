@@ -73,7 +73,12 @@
   .card.uncommon .gem { background: #9ad4ff; } .card.rare .gem { background: var(--gold); box-shadow: 0 0 6px var(--gold); }
   .card .ic { width: 36%; color: var(--c); margin: 0 0 2px; }
   .card .ic svg { width: 100%; height: auto; }
-  .card .tx { font-weight: 800; color: #3a2414; flex: 1; display: flex; align-items: center; justify-content: center; }
+  .card .tx { font-weight: 800; color: #3a2414; flex: 1; display: flex; align-items: center; justify-content: center; line-height: 1.35; }
+  /* Keyword chips: the same colours as the badges on the fighters (blue Guard, dark status badges, gold Rhythm). */
+  .chip { display: inline-flex; align-items: center; gap: 1px; padding: 0 .35em 0 .2em; border-radius: .5em; background: #2b2236; color: #fff; font-weight: 800; white-space: nowrap; line-height: 1.3; vertical-align: middle; }
+  .chip svg { width: 1.1em; height: 1.1em; flex: none; }
+  .chip.k-guard { background: #2a5aa0; } .chip.k-shaken { color: #9ad0ff; } .chip.k-burn { color: #ff9a3a; } .chip.k-might { color: #ff8a8a; }
+  .chip.k-rhythm, .chip.k-beats { background: #c88a10; } .chip.k-fade { background: #6a5a7a; }
   .card.off { filter: saturate(.35) brightness(.7); }
   .card.sel { transform: translateY(-16px) scale(1.12); z-index: 5; box-shadow: 0 0 0 3px var(--gold), 0 10px 20px #000b; }
   .card.big { --cw: clamp(96px, 28vw, 138px); }
@@ -184,7 +189,7 @@
   .charmware { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 12px; }
   .charmware > svg { width: 30px; height: 30px; flex: none; color: var(--gold); }
   .charmware div { flex: 1; } .charmware .price { flex: none; }
-  .charmware span { font-weight: 600; font-size: .85rem; color: var(--muted); display: block; }
+  .charmware div > span { font-weight: 600; font-size: .85rem; color: var(--muted); display: block; }
   .preview { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0; }
   .preview .arrow { font-size: 1.6rem; color: var(--gold); }
 

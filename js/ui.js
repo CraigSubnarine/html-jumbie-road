@@ -233,9 +233,13 @@ function cardHtml(c, o = {}) {
   const d = cardDef(c), rarity = CARDS[c.id].rarity;
   return `<button class="card ${d.type} ${rarity} ${c.up ? 'up' : ''} ${o.off ? 'off' : ''} ${o.sel ? 'sel' : ''} ${o.cls ?? ''}" ${o.attr ?? ''} aria-label="${d.name}">`
     + `${d.cost != null ? `<span class="cost">${d.cost}</span>` : ''}<span class="gem"></span><span class="nm">${d.name}</span>`
-    + `<span class="ic">${pic(d.icon)}</span><span class="tx">${cardText(c, o.C)}</span></button>`;
+    + `<span class="ic">${pic(d.icon)}</span><span class="tx"><span>${cardText(c, o.C).split('\n').map(chips).join('<br>')}</span></span></button>`;
 }
-const kwHtml = text => Object.keys(KEYWORDS).filter(k => new RegExp(`\\b${k}\\b`).test(text)).map(k => `<span class="kw"><b>${k}:</b> ${KEYWORDS[k]}</span>`).join('');
+// Keywords show as chips that look like the badges on the fighters, so "Salted 2" on a card matches what the jumbie wears.
+const CHIP_ICON = { Guard: 'guard', Salted: 'salt', Shaken: 'debuff', Burn: 'fire', Might: 'buff', Rhythm: 'note', Beats: 'beats' };
+const chips = text => text.replace(/\b(Guard|Salted|Shaken|Burn|Might|Rhythm|Fade|Beats)\b( \+?\d+)?/g,
+  (m, k, n = '') => `<span class="chip k-${k.toLowerCase()}">${ICON[CHIP_ICON[k]] ?? ''}${k}${n}</span>`).replace(/\bALL\b/g, '<b>ALL</b>');
+const kwHtml = text => Object.keys(KEYWORDS).filter(k => new RegExp(`\\b${k}\\b`).test(text)).map(k => `<span class="kw">${chips(k)} ${KEYWORDS[k]}</span>`).join('');
 
 function render() {
   if (!run) return;
@@ -299,7 +303,7 @@ const VIEWS = {
     return `<div class="view scroll">
       <h2>${!rw ? 'Old knowledge' : rw.kind === 'boss' ? 'The Soucouyant falls!' : 'Victory!'}</h2>
       ${rw ? `<p class="gain">${ICON.gold} +${rw.gold} gold</p>` : '<p>The roots whisper. Learn one of these:</p>'}
-      ${charm ? `<p class="gain">${pic(charm.icon)} ${charm.name}: ${charm.text}</p>` : ''}
+      ${charm ? `<p class="gain">${pic(charm.icon)} ${charm.name}: ${chips(charm.text)}</p>` : ''}
       ${rw ? '<p>Add a card to your deck:</p>' : ''}
       <div class="cards">${ids.map(id => cardHtml({ id, up: false }, { attr: `data-take="${id}"`, cls: 'big' })).join('')}</div>
       <button data-action="skip">Skip</button></div>`;
@@ -334,7 +338,7 @@ const VIEWS = {
     return `<div class="view scroll"><h2>The Parlour</h2><p>Miss Ivy sells a little of everything from her front room. Tap something to buy it.</p>
       <div class="cards">${s.cards.map((w, i) => `<div class="ware ${w.sold ? 'sold' : ''}">${cardHtml({ id: w.id, up: false }, { attr: `data-buy="${i}" ${w.sold ? 'disabled' : ''}`, cls: 'big' })}
         <span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : `${ICON.gold}${w.price}`}</span></div>`).join('')}</div>
-      <div class="stack">${s.charms.map((w, i) => { const ch = CHARMS[w.key]; return `<button class="charmware ${w.sold ? 'sold' : ''}" data-buycharm="${i}" ${w.sold ? 'disabled' : ''}>${pic(ch.icon)}<div><b>${ch.name}</b><span>${ch.text}</span></div><span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : ICON.gold + w.price}</span></button>`; }).join('')}
+      <div class="stack">${s.charms.map((w, i) => { const ch = CHARMS[w.key]; return `<button class="charmware ${w.sold ? 'sold' : ''}" data-buycharm="${i}" ${w.sold ? 'disabled' : ''}>${pic(ch.icon)}<div><b>${ch.name}</b><span>${chips(ch.text)}</span></div><span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : ICON.gold + w.price}</span></button>`; }).join('')}
         <button data-action="shopRemove" ${s.removed ? 'disabled' : ''}>${s.removed ? 'Card removed' : `Remove a card · ${run.removeCost} gold`}</button>
         <button class="primary" data-action="leave">Leave</button></div></div>`;
   },
@@ -348,7 +352,7 @@ const VIEWS = {
     const ch = CHARMS[run.chest];
     return `<div class="view scroll"><div class="pic" style="color:var(--gold);width:90px;height:90px">${ICON.chest}</div><h2>Treasure</h2>
       <p>Someone buried a box by the roadside.</p>
-      ${ch ? `<p class="gain">${pic(ch.icon)} ${ch.name}</p><p>${ch.text}</p>` : `<p class="gain">${ICON.gold} +50 gold</p>`}
+      ${ch ? `<p class="gain">${pic(ch.icon)} ${ch.name}</p><p>${chips(ch.text)}</p>` : `<p class="gain">${ICON.gold} +50 gold</p>`}
       <button class="primary" data-action="chestOk">Continue</button></div>`;
   },
 
@@ -381,16 +385,16 @@ function intentHtml(e) {
 function intentWords(e) {
   const mv = phaseDef(e).moves[e.intent], i = intentOf(C, e), out = [];
   for (const o of mv.ops) {
-    if (o.dmg != null) out.push(`hit you for ${i.dmg}${i.hits > 1 ? `, ${i.hits} times` : ''}`);
-    if (o.guard) out.push(`gain ${o.guard} Guard`);
-    if (o.might) out.push(`gain ${o.might} Might`);
-    if (o.heal) out.push(`heal ${Math.round(o.heal * e.scale)} HP`);
-    for (const k of ['salted', 'shaken', 'burn']) if (o[k]) out.push(`make you ${STATUS_NAME[k]} ${o[k]}`);
-    if (o.addCard) out.push(`slip ${o.addCard[1]} ${CARDS[o.addCard[0]].name} cards into your deck`);
+    if (o.dmg != null) out.push(`Hits you for ${i.dmg}${i.hits > 1 ? ` ×${i.hits}` : ''}`);
+    if (o.guard) out.push(`Guard ${o.guard}`);
+    if (o.might) out.push(`Might +${o.might}`);
+    if (o.heal) out.push(`Heal ${Math.round(o.heal * e.scale)}`);
+    for (const k of ['salted', 'shaken', 'burn']) if (o[k]) out.push(`You get ${STATUS_NAME[k]} ${o[k]}`);
+    if (o.addCard) out.push(`Adds ${o.addCard[1]} ${CARDS[o.addCard[0]].name} to your deck`);
   }
-  return `<b>${e.name}</b> will <b>${mv.name}</b>: ${out.join(', ')}.`;
+  return `<b>${e.name}</b> · <b>${mv.name}</b>: ${chips(out.join(' · '))}`;
 }
-const statusLines = u => STS.filter(([k]) => u.st[k] > 0).map(([k]) => `<span class="kw"><b>${STATUS_NAME[k] ?? 'Might'} ${u.st[k]}:</b> ${ST_INFO[k]}</span>`).join('');
+const statusLines = u => STS.filter(([k]) => u.st[k] > 0).map(([k]) => `<span class="kw">${chips(`${STATUS_NAME[k] ?? 'Might'} ${u.st[k]}`)} ${ST_INFO[k]}</span>`).join('');
 function infoHtml() {
   if (C.over) return '';
   if (C.phase !== 'player') return '<b>The jumbies move...</b>';
@@ -398,7 +402,7 @@ function infoHtml() {
     const c = C.hand[sel], d = cardDef(c), text = cardText(c, C);
     const why = d.unplayable ? "This card can't be played." : d.cost > C.p.beats ? 'Not enough Beats.'
       : needsTarget(c) && alive(C).length > 1 ? 'Drag it onto a jumbie, or tap one.' : 'Drag it up, or tap it again, to play it.';
-    return `<b>${d.name}</b> · ${TYPE[d.type]} · ${text} <span class="why">${why}</span>${kwHtml(text)}`;
+    return `<b>${d.name}</b> · ${TYPE[d.type]} · ${chips(text.replace(/\n/g, ' · '))} <span class="why">${why}</span>${kwHtml(text)}`;
   }
   if (ui.info) return ui.info;
   if (ui.hint) return `<span class="hint">${ui.hint}</span>`;
@@ -825,7 +829,7 @@ $('game').addEventListener('click', e => {
   const d = b.dataset, a = d.action;
   if (a === 'pause') return pauseGame();
   if (a === 'deck') return openDeck('deck');
-  if (d.charm) { const ch = CHARMS[d.charm]; return toast(`<b>${ch.name}</b>: ${ch.text}`); }
+  if (d.charm) { const ch = CHARMS[d.charm]; return toast(`<b>${ch.name}</b>: ${chips(ch.text)}`); }
   if (C) {
     if (d.hand != null) return select(Number(d.hand));
     if (d.unit != null) return tapUnit(d.unit);
@@ -928,7 +932,7 @@ function tapUnit(key) {
   }
   sel = null;
   ui.info = u.isPlayer ? `<b>${HERO.name}</b>: ${u.hp}/${u.maxHp} HP${u.guard ? `, ${u.guard} Guard` : ''}.${statusLines(u)}`
-    + Object.entries(u.powers).map(([k, n]) => `<span class="kw"><b>${POWERS[k].name}:</b> ${POWERS[k].text(n)}</span>`).join('')
+    + Object.entries(u.powers).map(([k, n]) => `<span class="kw"><b>${POWERS[k].name}:</b> ${chips(POWERS[k].text(n))}</span>`).join('')
     : u.dead ? '' : `${intentWords(u)}${statusLines(u)}`;
   render();
 }

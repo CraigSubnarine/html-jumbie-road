@@ -492,25 +492,27 @@ function nextNight(run) {
 }
 
 // ---------- Card text (built from the ops, so upgrades and Might always read right) ----------
+// Short on purpose: a verb and a number, one effect per line (joined with \n), keywords as "Keyword N" so the UI can
+// show them as coloured chips ("Deal 7", "Salted 2 to ALL", "Rhythm: Draw 1").
 const STATUS_NAME = { salted: 'Salted', shaken: 'Shaken', burn: 'Burn' };
 function opText(o, C) {
-  const n = v => (C ? dmgCalc(C.p, null, v) : v);
-  if (o.dmgGuard) return 'Deal damage equal to your Guard.';
-  if (o.dmg != null) return `Deal ${n(o.dmg)} damage${o.hits > 1 ? ` ${o.hits} times` : ''}${o.all ? ' to ALL enemies' : o.random ? ' to a random enemy' : ''}.`;
-  if (o.guard) return `Gain ${o.guard} Guard.`;
-  if (o.heal) return `Heal ${o.heal} HP.`;
-  if (o.draw) return `Draw ${o.draw} card${o.draw > 1 ? 's' : ''}.`;
-  if (o.beats) return `Gain ${o.beats} Beats.`;
-  if (o.might) return `Gain ${o.might} Might.`;
+  const n = v => (C ? dmgCalc(C.p, null, v) : v), to = o.all ? ' to ALL' : o.random ? ' to a random jumbie' : '';
+  if (o.dmgGuard) return 'Deal damage equal to your Guard';
+  if (o.dmg != null) return `Deal ${n(o.dmg)}${o.hits > 1 ? ` ×${o.hits}` : ''}${to}`;
+  if (o.guard) return `Guard ${o.guard}`;
+  if (o.heal) return `Heal ${o.heal}`;
+  if (o.draw) return `Draw ${o.draw}`;
+  if (o.beats) return `Beats +${o.beats}`;
+  if (o.might) return `Might +${o.might}`;
   if (o.power) return POWERS[o.power[0]].text(o.power[1]);
-  for (const k of Object.keys(STATUS_NAME)) if (o[k]) return `${o.all ? 'Every enemy gets' : 'Apply'} ${STATUS_NAME[k]} ${o[k]}.`;
+  for (const k of Object.keys(STATUS_NAME)) if (o[k]) return `${STATUS_NAME[k]} ${o[k]}${to}`;
   return '';
 }
 function cardText(c, C) {
   const d = cardDef(c);
   if (d.text) return d.text;
-  let s = d.ops.map(o => opText(o, C)).join(' ');
-  if (d.rhythm) { const r = d.rhythm.map(o => opText(o, C)).join(' '); s += ` Rhythm: ${r[0].toLowerCase()}${r.slice(1)}`; }
-  if (d.fade) s += ' Fade.';
-  return s;
+  const lines = d.ops.map(o => opText(o, C));
+  if (d.rhythm) lines.push(`Rhythm: ${d.rhythm.map(o => opText(o, C)).join(', ')}`);
+  if (d.fade) lines.push('Fade');
+  return lines.join('\n');
 }

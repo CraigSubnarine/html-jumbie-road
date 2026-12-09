@@ -48,45 +48,45 @@ const CARDS = {
   giantStep: { name: 'Giant Step', rarity: 'rare', type: 'attack', cost: 2, icon: 'foot', ops: [{ dmgGuard: true }], up: { cost: 1 } },
   fireDance: { name: 'Fire Dance', rarity: 'rare', type: 'power', cost: 1, icon: 'fire', ops: [{ power: ['fireDance', 1] }, { burn: 3, all: true }], up: { ops: [{ power: ['fireDance', 1] }, { burn: 6, all: true }] } },
   // Not offered as rewards: added by enemies and events.
-  lured:     { name: 'Lured', rarity: 'status', type: 'curse', cost: null, icon: 'eye', unplayable: true, fadeAtEnd: true, text: "Can't be played. Fades at the end of your turn." },
-  riverCurse:{ name: "River's Grudge", rarity: 'curse', type: 'curse', cost: null, icon: 'wave', unplayable: true, text: "Can't be played. Stays in your deck." },
+  lured:     { name: 'Lured', rarity: 'status', type: 'curse', cost: null, icon: 'eye', unplayable: true, fadeAtEnd: true, text: 'Unplayable\nGone at the end of your turn' },
+  riverCurse:{ name: "River's Grudge", rarity: 'curse', type: 'curse', cost: null, icon: 'wave', unplayable: true, text: 'Unplayable\nStays in your deck' },
 };
 
 // Lasting effects from power cards. n = their strength (stacks if played twice).
 const POWERS = {
-  spirit:    { name: 'Carnival Spirit', text: n => `Gain ${n} Might at the start of each turn.` },
-  section:   { name: 'Rhythm Section', text: n => `Your 3rd card each turn gives you ${n} Guard.` },
-  blessing:  { name: "Moko's Blessing", text: n => `Gain ${n} Guard at the start of each turn.` },
-  band:      { name: 'Steel Band', text: n => `Every card you play deals ${n} damage to a random enemy.` },
-  fireDance: { name: 'Fire Dance', text: () => "Burn on enemies doesn't go down." },
+  spirit:    { name: 'Carnival Spirit', text: n => `Each turn: Might +${n}` },
+  section:   { name: 'Rhythm Section', text: n => `3rd card each turn: Guard ${n}` },
+  blessing:  { name: "Moko's Blessing", text: n => `Each turn: Guard ${n}` },
+  band:      { name: 'Steel Band', text: n => `Each card played: Deal ${n} to a random jumbie` },
+  fireDance: { name: 'Fire Dance', text: () => 'Burn never goes down' },
 };
 
 // What each keyword means, shown when you lift a card that uses it.
 const KEYWORDS = {
   Guard: 'Blocks damage until your next turn.',
-  Salted: 'Takes 50% more damage from attacks. Goes down by 1 each turn.',
-  Shaken: 'Deals 25% less attack damage. Goes down by 1 each turn.',
-  Might: 'Each point adds 1 damage to every hit. Lasts the whole fight.',
-  Burn: 'Loses that much HP at the start of each turn, then Burn goes down by 1.',
-  Rhythm: 'Bonus when this is the 3rd (or later) card you play this turn.',
-  Fade: 'Gone for the rest of this fight once played.',
-  Beats: 'Your energy: you get 3 each turn to spend on cards.',
+  Salted: 'Takes 50% more attack damage. Drops by 1 each turn.',
+  Shaken: 'Deals 25% less attack damage. Drops by 1 each turn.',
+  Might: '+1 damage per hit, all fight.',
+  Burn: 'Loses that much HP each turn, then drops by 1.',
+  Rhythm: 'Bonus if it is your 3rd card (or later) this turn.',
+  Fade: 'Gone for the rest of the fight once played.',
+  Beats: 'Your energy. 3 each turn to play cards.',
 };
 
 // Charms (relics). Effects live in rules.js, keyed by these names.
 const CHARMS = {
-  beads:    { name: 'Jumbie Beads', icon: 'beads', text: 'At the start of each fight, every enemy is Salted 1.' },
-  cocoaTea: { name: 'Cocoa Tea', icon: 'cup', text: 'Heal 5 HP after each fight.' },
-  blue:     { name: 'Washing Blue', icon: 'blue', text: 'Start each fight with 8 Guard.' },
-  flambeau: { name: 'Flambeau', icon: 'fire', text: 'At the start of each fight, every enemy gets 3 Burn.' },
-  steelpan: { name: 'Steelpan', icon: 'pan', text: 'Draw a card when you reach Rhythm (your 3rd card in a turn).' },
-  tamboo:   { name: 'Tamboo Bamboo', icon: 'bamboo', text: 'Your first turn in each fight has 1 extra Beat.' },
-  calabash: { name: 'Calabash', icon: 'gourd', text: '+10 max HP.' },
-  cutlass:  { name: 'Cutlass', icon: 'blade', text: 'Start each fight with 1 Might.' },
-  bullHorn: { name: "Papa Bois' Horn", icon: 'horn', text: 'At the start of each fight, every enemy is Shaken 1.' },
-  coconut:  { name: 'Coconut Water', icon: 'coconut', text: "Resting at Tantie's Porch heals 15 more HP." },
-  mauby:    { name: 'Mauby Bark', icon: 'leaf', text: 'Gain 25% more gold.' },
-  saltPouch:{ name: 'Salt Pouch', icon: 'salt', text: 'Whenever you make an enemy Salted, add 1 more.' },
+  beads:    { name: 'Jumbie Beads', icon: 'beads', text: 'Fight start: Salted 1 to ALL' },
+  cocoaTea: { name: 'Cocoa Tea', icon: 'cup', text: 'After each fight: Heal 5' },
+  blue:     { name: 'Washing Blue', icon: 'blue', text: 'Fight start: Guard 8' },
+  flambeau: { name: 'Flambeau', icon: 'fire', text: 'Fight start: Burn 3 to ALL' },
+  steelpan: { name: 'Steelpan', icon: 'pan', text: 'On Rhythm: Draw 1' },
+  tamboo:   { name: 'Tamboo Bamboo', icon: 'bamboo', text: 'First turn: Beats +1' },
+  calabash: { name: 'Calabash', icon: 'gourd', text: '+10 max HP' },
+  cutlass:  { name: 'Cutlass', icon: 'blade', text: 'Fight start: Might +1' },
+  bullHorn: { name: "Papa Bois' Horn", icon: 'horn', text: 'Fight start: Shaken 1 to ALL' },
+  coconut:  { name: 'Coconut Water', icon: 'coconut', text: "Resting at Tantie's heals 15 more" },
+  mauby:    { name: 'Mauby Bark', icon: 'leaf', text: '+25% gold' },
+  saltPouch:{ name: 'Salt Pouch', icon: 'salt', text: 'Salted you give is 1 higher' },
 };
 
 // Enemy moves use the same ops, aimed at you: dmg (+hits), guard, might (for itself), salted / shaken / burn (on you),
