@@ -4,7 +4,7 @@ A roguelike deckbuilder steeped in Caribbean folklore. You are the Moko Jumbie, 
 
 Play it: https://craigsubnarine.github.io/html-jumbie-road/
 
-**Status:** v1.1, 2026-12-08. Act 1 (The Village Road) is complete and endless (Walk another night). v1.1 is the readability pass after Craig's first play: a brighter scene, colour fighters, cream cards with game-icons pictures, drag-to-play, sparks and real hit sounds. A follow-up the same day: the floor and score text got a dark backing (it sat on the moon), the card help strip grows on taller phones so keyword lines aren't cut off, and fight-start banners and boss speech no longer hide the intent bubbles or the YOU tag. 2026-12-09, short card text: cards, charms and jumbie intents read as a verb and a number ("Deal 6", "Guard 5"), one effect per line, with keywords as coloured chips that match the badges on the fighters. The design calls and next steps are in `../jumbie-road-plan.md`.
+**Status:** v1.1, 2026-12-08. Act 1 (The Village Road) is complete and endless (Walk another night). v1.1 is the readability pass after Craig's first play: a brighter scene, colour fighters, cream cards with game-icons pictures, drag-to-play, sparks and real hit sounds. A follow-up the same day: the floor and score text got a dark backing (it sat on the moon), the card help strip grows on taller phones so keyword lines aren't cut off, and fight-start banners and boss speech no longer hide the intent bubbles or the YOU tag. 2026-12-09, Craig's layout notes: the help strip under the fighters is gone. Tapping a jumbie, a card or a charm opens a bubble right next to it, and first-time tips pop up once. The row over the hand is compact: the Beats orb with the Rhythm pips on its rim, a face-down draw pile and a face-up discard pile (tap either to see its cards), and End turn. Also short card text: cards, charms and jumbie intents read as a verb and a number ("Deal 6", "Guard 5"), one effect per line, with keywords as coloured chips that match the badges on the fighters. The design calls and next steps are in `../jumbie-road-plan.md`.
 
 ## How to play
 
@@ -30,6 +30,7 @@ Serve the folder over http (the `gamedev` preview at http://localhost:8765/html-
 
 - `node tools/check.js [runs]`: tests the rules in Node (seeds, map, damage, cards, enemies, events, shop, rewards), then plays a greedy bot through many seeded runs. The balance check wants the bot to beat the boss 25-65% of the time (53% at v1).
 - `node tools/playtest.js`: headless Chromium with real taps on a phone (a whole run to dawn, saves, losing), keys on a desktop, a sideways phone, and the account screens. Screenshots go to `playtest-output/` (git-ignored). Needs `NODE_PATH` set to the cached playwright-core (see `../CLAUDE.md`).
+- `node tools/shots.js`: screenshots of the fight's tap-to-read bubbles (a jumbie, a card, a charm) at phone, sideways and desktop sizes, as `playtest-output/look-*.png`.
 
 ## Files
 

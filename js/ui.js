@@ -161,18 +161,38 @@ function resume() {
   showScreen(null);
   document.activeElement?.blur();
 }
-let toastTimer;
-function toast(html) {
+let toastTimer, tipTimer;
+function toast(html, ms = 2600) {
   $('toast').innerHTML = html; // game data only
   $('toast').hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2600);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, ms);
 }
+// First-time lessons pop up once, then never again.
 function hint(key, text) {
   if (seenHints.has(key)) return;
   seenHints.add(key);
   store.set('jr-hints', [...seenHints]);
-  ui.hint = text;
+  toast(`<span class="hint">${text}</span>`, 4500);
+}
+// Tap-to-read bubble: over a jumbie (its next move), over the lifted card (its keywords), under a charm.
+// Taps go through it (pointer-events: none), so it never blocks aiming.
+function placeTip(html, el, below = false) {
+  const t = $('tip');
+  clearTimeout(tipTimer);
+  t.hidden = !html || !el;
+  if (t.hidden) return;
+  t.innerHTML = html; // game data only
+  t.classList.toggle('below', below);
+  const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight, mid = r.left + r.width / 2;
+  const x = Math.min(Math.max(mid - w / 2, 6), innerWidth - w - 6);
+  Object.assign(t.style, { left: `${x}px`, top: `${below ? r.bottom + 10 : Math.max(4, r.top - 10 - h)}px` });
+  t.style.setProperty('--ax', `${mid - x}px`);
+}
+function fightTip() {
+  if (!C || C.over || C.phase !== 'player' || drag?.ghost) return placeTip(null);
+  if (sel != null) return placeTip(cardTip(), document.querySelector('#hand .card.sel'));
+  placeTip(ui.info?.html, ui.info && document.querySelector(`#u-${ui.info.at} .intent`));
 }
 
 // ---------- Starting and ending runs ----------
@@ -201,7 +221,7 @@ function continueGame() {
 }
 function enterRun() {
   C = null;
-  Object.assign(ui, { info: null, hint: null, result: null, pick: null, pickSel: null });
+  Object.assign(ui, { info: null, result: null, pick: null, pickSel: null });
   sel = null;
   busy = false;
   app.state = 'run';
@@ -224,9 +244,7 @@ function gameOver(won) {
 
 // ---------- Drawing ----------
 const ROOM = { fight: 'Jumbies', elite: 'Strong jumbie', event: 'Folk tale', rest: "Tantie's Porch", shop: 'The Parlour', chest: 'Treasure', boss: 'The Soucouyant' };
-const TYPE = { attack: 'Attack', skill: 'Skill', power: 'Power', curse: 'Curse' };
 const STS = [['salted', 'salt'], ['shaken', 'debuff'], ['burn', 'fire'], ['might', 'buff']];
-const ST_INFO = { salted: KEYWORDS.Salted, shaken: KEYWORDS.Shaken, burn: KEYWORDS.Burn, might: KEYWORDS.Might };
 const pic = k => PIC[k] ?? ICON[k] ?? ''; // the big game-icons.net picture (js/icons.js), else our line icon
 
 function cardHtml(c, o = {}) {
@@ -248,7 +266,7 @@ function render() {
   renderHud();
   $('stage').className = 'v-' + v;
   $('stage').innerHTML = VIEWS[v](); // built from game data only (never player input)
-  if (v === 'fight') { fitField(); fitHand(); }
+  if (v === 'fight') { fitField(); fitHand(); fightTip(); } else placeTip(null);
   if (v === 'map') drawMap();
   else $('stage').querySelector('.scroll')?.scrollTo(0, 0);
   if (v !== 'fight') saveRun(); // the run saves at every step outside a fight
@@ -286,13 +304,11 @@ const VIEWS = {
     const c = sel != null ? C.hand[sel] : null, aiming = c && needsTarget(c) && canPlay(C, sel);
     const many = alive(C).length > 1;
     return `<div id="field">${unitHtml(C.p)}<div class="foes">${C.enemies.map(e => unitHtml(e, aiming, ui.kb && aiming && many && e.i === aim)).join('')}</div></div>
-      <div id="info"><div>${infoHtml()}</div></div>
       <div id="bottom"><div id="ctl">
-        <div id="beats" class="${C.p.beats ? '' : 'empty'}" aria-label="${C.p.beats} Beats left">${C.p.beats}</div>
-        <div id="rhythm" class="${C.played >= 2 ? 'live' : ''}" aria-label="Cards played this turn: ${C.played}">${[1, 2, 3].map(k => `<i class="${C.played >= k ? 'on' : ''}"></i>`).join('')}</div>
-        <button class="pile" id="drawPile" data-pile="draw">Draw ${C.draw.length}</button>
-        <button class="pile" data-pile="discard">Used ${C.discard.length}</button>
-        <button id="endTurn" class="primary" data-action="end" ${C.phase !== 'player' ? 'disabled' : ''}>End turn</button>
+        <div id="beats" class="${C.p.beats ? '' : 'empty'}" aria-label="${C.p.beats} Beats left">${C.p.beats}<div id="rhythm" class="${C.played >= 2 ? 'live' : ''}" aria-label="Cards played this turn: ${C.played}">${[1, 2, 3].map(k => `<i class="${C.played >= k ? 'on' : ''}"></i>`).join('')}</div></div>
+        <button class="pile draw ${C.draw.length ? '' : 'empty'}" id="drawPile" data-pile="draw" aria-label="Draw pile: ${C.draw.length} cards"><i></i><b>${C.draw.length}</b></button>
+        <button class="pile used ${C.discard.length ? '' : 'empty'}" data-pile="discard" aria-label="Discard pile: ${C.discard.length} cards"><i></i><b>${C.discard.length}</b></button>
+        <button id="endTurn" class="primary" data-action="end" ${C.phase !== 'player' ? 'disabled' : ''}>${C.phase === 'player' ? 'End turn' : 'Jumbies…'}</button>
       </div>
       <div id="hand">${C.hand.map((h, i) => cardHtml(h, { attr: `data-hand="${i}"`, off: !canPlay(C, i), sel: i === sel, C })).join('')}</div></div>`;
   },
@@ -392,21 +408,22 @@ function intentWords(e) {
     for (const k of ['salted', 'shaken', 'burn']) if (o[k]) out.push(`You get ${STATUS_NAME[k]} ${o[k]}`);
     if (o.addCard) out.push(`Adds ${o.addCard[1]} ${CARDS[o.addCard[0]].name} to your deck`);
   }
-  return `<b>${e.name}</b> · <b>${mv.name}</b>: ${chips(out.join(' · '))}`;
+  return out.join(' · ');
 }
-const statusLines = u => STS.filter(([k]) => u.st[k] > 0).map(([k]) => `<span class="kw">${chips(`${STATUS_NAME[k] ?? 'Might'} ${u.st[k]}`)} ${ST_INFO[k]}</span>`).join('');
-function infoHtml() {
-  if (C.over) return '';
-  if (C.phase !== 'player') return '<b>The jumbies move...</b>';
-  if (sel != null) {
-    const c = C.hand[sel], d = cardDef(c), text = cardText(c, C);
-    const why = d.unplayable ? "This card can't be played." : d.cost > C.p.beats ? 'Not enough Beats.'
-      : needsTarget(c) && alive(C).length > 1 ? 'Drag it onto a jumbie, or tap one.' : 'Drag it up, or tap it again, to play it.';
-    return `<b>${d.name}</b> · ${TYPE[d.type]} · ${chips(text.replace(/\n/g, ' · '))} <span class="why">${why}</span>${kwHtml(text)}`;
-  }
-  if (ui.info) return ui.info;
-  if (ui.hint) return `<span class="hint">${ui.hint}</span>`;
-  return `Turn ${C.turn}. Drag a card onto a jumbie, or tap it to read it.`;
+// A fighter's bubble: name and what it has on it now, its next move (jumbies) or powers (you), then what each keyword means.
+function unitTip(u) {
+  const p = u.isPlayer, has = [u.guard ? `Guard ${u.guard}` : '', ...STS.filter(([k]) => u.st[k] > 0).map(([k]) => `${STATUS_NAME[k] ?? 'Might'} ${u.st[k]}`)].filter(Boolean).join(' ');
+  const next = p ? '' : intentWords(u);
+  return `<b>${p ? HERO.name : u.name}</b>${p ? ` · ${u.hp}/${u.maxHp} HP` : ''} ${chips(has)}`
+    + (p ? Object.entries(u.powers).map(([k, n]) => `<br><b>${POWERS[k].name}:</b> ${chips(POWERS[k].text(n))}`).join('')
+      : `<br>Next: <b>${phaseDef(u).moves[u.intent].name}</b> · ${chips(next)}`)
+    + kwHtml(`${has} ${next}`);
+}
+function cardTip() {
+  const c = C.hand[sel], d = cardDef(c);
+  const why = d.unplayable ? "Can't be played." : d.cost > C.p.beats ? 'Not enough Beats.'
+    : needsTarget(c) && alive(C).length > 1 ? 'Tap a jumbie to play it.' : 'Tap again to play it.';
+  return `<span class="why">${why}</span>${kwHtml(cardText(c, C))}`;
 }
 // Creatures grow to fill the field: as big as the field's width (you at 1.2× plus every jumbie) and height allow.
 function fitField() {
@@ -573,7 +590,7 @@ function deal() {
 function playSelected(byKey, ti = null) {
   const c = C.hand[sel];
   if (!c) return;
-  if (!canPlay(C, sel)) { buzz(30); restart($('info'), 'hit'); return; }
+  if (!canPlay(C, sel)) { buzz(30); restart($('tip'), 'hit'); return; }
   if (ti == null && needsTarget(c)) {
     if (alive(C).length > 1 && !byKey) return; // two or more jumbies: tap the one you mean
     ti = byKey ? aim : alive(C)[0].i;
@@ -586,7 +603,6 @@ async function play(i, ti, fromRect) {
   busy = true;
   sel = null;
   ui.info = null;
-  ui.hint = null;
   const L = C.log.findLast(l => l.t === 'play');
   const to = L.target != null ? unitEl(L.target) : allOps(cardDef(c)).some(o => o.all || o.random) ? $('field') : unitEl('p');
   if (cardEl) cardEl.style.visibility = 'hidden';
@@ -609,12 +625,11 @@ async function endPlayerTurn() {
   busy = true;
   sel = null;
   ui.info = null;
-  ui.hint = null;
   const left = [...document.querySelectorAll('#hand .card')].map((el, k) => [C.hand[k], el.getBoundingClientRect()]);
   endTurn(C);
   render();
   const used = document.querySelector('[data-pile="discard"]');
-  left.forEach(([c, r], k) => setTimeout(() => flyCard(c, r, used), T(k * 45))); // the cards you kept go to the Used pile
+  left.forEach(([c, r], k) => setTimeout(() => flyCard(c, r, used), T(k * 45))); // the cards you kept go to the discard pile
   flushLog();
   if (C.over) return fightOver(myC);
   for (const e of C.enemies) {
@@ -709,7 +724,7 @@ function buy(kind, i) {
 }
 function openDeck(which) {
   const list = which === 'deck' ? run.deck : which === 'draw' ? [...C.draw].sort((a, b) => cardDef(a).name.localeCompare(cardDef(b).name)) : C.discard;
-  $('deckTitle').textContent = which === 'deck' ? `YOUR DECK (${list.length})` : which === 'draw' ? `DRAW PILE (${list.length})` : `USED (${list.length})`;
+  $('deckTitle').textContent = which === 'deck' ? `YOUR DECK (${list.length})` : which === 'draw' ? `DRAW PILE (${list.length})` : `DISCARD PILE (${list.length})`;
   $('deckNote').textContent = which === 'draw' ? 'Shown in name order, not the order you draw them.' : list.length ? '' : 'Nothing here yet.';
   $('deckCards').innerHTML = list.map(c => cardHtml(c, { cls: 'big', attr: 'tabindex="-1"' })).join('');
   app.state = app.state === 'run' ? 'sheet' : app.state;
@@ -823,13 +838,13 @@ $('game').addEventListener('click', e => {
       if (!needsTarget(C.hand[sel])) return playSelected(false);
       sel = null;
       render();
-    }
+    } else if (C && ui.info) { ui.info = null; render(); }
     return;
   }
   const d = b.dataset, a = d.action;
   if (a === 'pause') return pauseGame();
   if (a === 'deck') return openDeck('deck');
-  if (d.charm) { const ch = CHARMS[d.charm]; return toast(`<b>${ch.name}</b>: ${chips(ch.text)}`); }
+  if (d.charm) { const ch = CHARMS[d.charm]; placeTip(`<b>${ch.name}</b><br>${chips(ch.text)}`, b, true); tipTimer = setTimeout(() => placeTip(null), 3500); return; }
   if (C) {
     if (d.hand != null) return select(Number(d.hand));
     if (d.unit != null) return tapUnit(d.unit);
@@ -894,6 +909,7 @@ addEventListener('pointermove', e => {
     Object.assign(g.style, { width: `${r.width}px`, height: `${r.height}px` });
     $('fx').append(g);
     Object.assign(drag, { ghost: g, home: r, ox: drag.x - r.left, oy: drag.y - r.top });
+    placeTip(null); // the card in your hand is the readout while you drag
   }
   Object.assign(drag.ghost.style, { left: `${e.clientX - drag.ox}px`, top: `${e.clientY - drag.oy}px` });
   const t = dropAt(e.clientX, e.clientY, drag.i);
@@ -931,9 +947,7 @@ function tapUnit(key) {
     if (!needsTarget(C.hand[sel])) return playSelected(false);
   }
   sel = null;
-  ui.info = u.isPlayer ? `<b>${HERO.name}</b>: ${u.hp}/${u.maxHp} HP${u.guard ? `, ${u.guard} Guard` : ''}.${statusLines(u)}`
-    + Object.entries(u.powers).map(([k, n]) => `<span class="kw"><b>${POWERS[k].name}:</b> ${chips(POWERS[k].text(n))}</span>`).join('')
-    : u.dead ? '' : `${intentWords(u)}${statusLines(u)}`;
+  ui.info = ui.info?.at === key || u.dead ? null : { at: key, html: unitTip(u) };
   render();
 }
 addEventListener('keydown', e => {

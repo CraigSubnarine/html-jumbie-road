@@ -91,7 +91,7 @@ async function phone(browser) {
 
   await tap('.node.can');
   check('phone: a starting room is a fight', (await view()) === 'fight');
-  const info = await page.textContent('#info');
+  const info = await page.textContent('#toast');
   check('phone: the first fight teaches: drag a card onto a jumbie', /Drag a card/.test(info), info);
   check('phone: you are marked YOU, and each jumbie shows its name', await page.evaluate(() => document.querySelector('#u-p .intent').textContent === 'YOU'
     && jr.C.enemies.every(e => document.querySelector(`#u-${e.i} .who`).textContent === e.name)));
@@ -108,8 +108,9 @@ async function phone(browser) {
 
   const first = await page.evaluate(() => jr.C.hand.findIndex((c, k) => canPlay(jr.C, k)));
   await tap(`#hand [data-hand="${first}"]`);
-  const lifted = await page.evaluate(() => ({ sel: !!document.querySelector('#hand .card.sel'), info: document.getElementById('info').textContent, name: cardDef(jr.C.hand[document.querySelector('#hand .card.sel')?.dataset.hand]).name }));
-  check('phone: tapping a card lifts it and explains it', lifted.sel && lifted.info.includes(lifted.name), JSON.stringify(lifted));
+  const lifted = await page.evaluate(() => { const c = document.querySelector('#hand .card.sel'), t = document.getElementById('tip');
+    return { sel: !!c, tip: !t.hidden && t.textContent, above: !t.hidden && t.getBoundingClientRect().bottom <= c.getBoundingClientRect().top }; });
+  check('phone: tapping a card lifts it and explains it in a bubble above it', lifted.sel && /play|Beats/.test(lifted.tip) && lifted.above, JSON.stringify(lifted));
   await shot('phone-03-fight-card.png');
   const before = await page.evaluate(() => ({ beats: jr.C.p.beats, cost: cardDef(jr.C.hand[document.querySelector('#hand .card.sel').dataset.hand]).cost, foes: jr.C.enemies.map(e => e.hp + e.guard).join(), hand: jr.C.hand.length, many: alive(jr.C).length > 1, target: needsTarget(jr.C.hand[document.querySelector('#hand .card.sel').dataset.hand]) }));
   await tap(before.target && before.many ? '.unit.target' : '#hand .card.sel');
