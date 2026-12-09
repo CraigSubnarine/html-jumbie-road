@@ -12,7 +12,8 @@ const saveSettings = () => store.set('jr-settings', settings);
 let best = store.get('jr-best', 0);
 const seenHints = new Set(store.get('jr-hints', []));
 const told = new Set(store.get('jr-told', [])); // story scenes already played
-const book = new Set(store.get('jr-book', [])); // Folklore Book pages found
+const book = new Set(store.get('jr-book', []).map(k => (k === 'hero' ? 'moko' : k))); // Folklore Book pages found (the Moko Jumbie's page was 'hero')
+const heroesOpen = () => Object.keys(HEROES).filter(k => !HEROES[k].unlock || told.has(HEROES[k].unlock));
 
 // ---------- Sound: Kenney samples for hits (assets/sound), synth notes for the rest. Phones only allow sound after a tap, so it starts on the first one. ----------
 let audio;
@@ -212,12 +213,27 @@ function newGame(daily) {
   }
   if (daily && saved?.daily && saved.seed === dailySeed()) return continueGame();
   confirmNew = 0;
-  run = newRun(daily ? dailySeed() : Math.random().toString(36).slice(2, 10).toUpperCase(), { daily });
-  run.path = [];
   ui.lastDaily = daily;
+  if (heroesOpen().length > 1) return openHeroes();
+  startRun('moko');
+}
+// Choose your mas: every hero, locked ones greyed out with how to unlock them.
+function openHeroes() {
+  $('heroList').innerHTML = Object.entries(HEROES).map(([k, h]) => {
+    const open = heroesOpen().includes(k);
+    return `<button class="heroPick" data-hero="${k}" ${open ? '' : 'disabled'}><span class="pic">${ART[h.art]}</span><span class="about">`
+      + `<b>${h.name}</b><small>${h.role} · ${h.hp} HP · ${CHARMS[h.charm].name}</small><span>${open ? chips(h.blurb) : h.locked}</span></span></button>`;
+  }).join('');
+  showScreen('heroes', true);
+}
+function startRun(hero) {
+  const daily = ui.lastDaily;
+  run = newRun(daily ? dailySeed() : Math.random().toString(36).slice(2, 10).toUpperCase(), { daily, hero });
+  run.path = [];
   enterRun();
-  if (!told.has('intro')) { meet('hero'); meet('anansi'); }
-  story('intro', actCard);
+  meet(hero);
+  if (hero === 'moko' && !told.has('intro')) meet('anansi');
+  story(hero === 'moko' ? 'intro' : `${hero}Intro`, actCard);
 }
 function continueGame() {
   run = savedRun();
@@ -240,7 +256,7 @@ function gameOver(won) {
   if (isBest) { best = score; store.set('jr-best', best); }
   app.state = 'over';
   $('overTitle').textContent = won ? 'HOME SAFE' : 'THE ROAD ENDS';
-  $('overWho').textContent = won ? `${HERO.ending} You walked ${run.night} night${run.night > 1 ? 's' : ''}.` : ui.lossText;
+  $('overWho').textContent = won ? `${heroOf(run).ending} You walked ${run.night} night${run.night > 1 ? 's' : ''}.` : ui.lossText;
   $('overScore').textContent = `Score ${score.toLocaleString()}`;
   $('overBest').textContent = isBest ? 'New best!' : `Best: ${best.toLocaleString()}`;
   $('overRank').textContent = '';
@@ -250,7 +266,8 @@ function gameOver(won) {
 
 // ---------- Drawing ----------
 const ROOM = { fight: 'Jumbies', elite: 'Strong jumbie', event: 'Folk tale', rest: "Tantie's Porch", shop: 'The Parlour', chest: 'Treasure', boss: 'The Soucouyant' };
-const STS = [['salted', 'salt'], ['shaken', 'debuff'], ['burn', 'fire'], ['might', 'buff']];
+const stName = k => STATUS_NAME[k] ?? k[0].toUpperCase() + k.slice(1); // Salted, Shaken, Burn, Might, Boast
+const STS = [['salted', 'salt'], ['shaken', 'debuff'], ['burn', 'fire'], ['might', 'buff'], ['boast', 'shout']];
 const pic = k => PIC[k] ?? ICON[k] ?? ''; // the big game-icons.net picture (js/icons.js), else our line icon
 
 function cardHtml(c, o = {}) {
@@ -260,8 +277,8 @@ function cardHtml(c, o = {}) {
     + `<span class="ic">${pic(d.icon)}</span><span class="tx"><span>${cardText(c, o.C).split('\n').map(chips).join('<br>')}</span></span></button>`;
 }
 // Keywords show as chips that look like the badges on the fighters, so "Salted 2" on a card matches what the jumbie wears.
-const CHIP_ICON = { Guard: 'guard', Salted: 'salt', Shaken: 'debuff', Burn: 'fire', Might: 'buff', Rhythm: 'note', Beats: 'beats' };
-const chips = text => text.replace(/\b(Guard|Salted|Shaken|Burn|Might|Rhythm|Fade|Beats)\b( \+?\d+)?/g,
+const CHIP_ICON = { Guard: 'guard', Salted: 'salt', Shaken: 'debuff', Burn: 'fire', Might: 'buff', Rhythm: 'note', Beats: 'beats', Boast: 'shout' };
+const chips = text => text.replace(/\b(Guard|Salted|Shaken|Burn|Might|Rhythm|Fade|Beats|Boast)\b( \+?\d+)?/g,
   (m, k, n = '') => `<span class="chip k-${k.toLowerCase()}">${ICON[CHIP_ICON[k]] ?? ''}${k}${n}</span>`).replace(/\bALL\b/g, '<b>ALL</b>');
 const kwHtml = text => Object.keys(KEYWORDS).filter(k => new RegExp(`\\b${k}\\b`).test(text)).map(k => `<span class="kw">${chips(k)} ${KEYWORDS[k]}</span>`).join('');
 
@@ -312,12 +329,12 @@ const VIEWS = {
     const many = alive(C).length > 1;
     return `<div id="field">${unitHtml(C.p)}<div class="foes">${C.enemies.map(e => unitHtml(e, aiming, ui.kb && aiming && many && e.i === aim)).join('')}</div></div>
       <div id="bottom"><div id="ctl">
-        <div id="beats" class="${C.p.beats ? '' : 'empty'}" aria-label="${C.p.beats} Beats left">${C.p.beats}<div id="rhythm" class="${C.played >= 2 ? 'live' : ''}" aria-label="Cards played this turn: ${C.played}">${[1, 2, 3].map(k => `<i class="${C.played >= k ? 'on' : ''}"></i>`).join('')}</div></div>
+        <div id="beats" class="${C.p.beats ? '' : 'empty'}" aria-label="${C.p.beats} Beats left">${C.p.beats}<div id="rhythm" class="${C.played >= 2 ? 'live' : ''}" ${heroOf(run).rhythm ? '' : 'hidden'} aria-label="Cards played this turn: ${C.played}">${[1, 2, 3].map(k => `<i class="${C.played >= k ? 'on' : ''}"></i>`).join('')}</div></div>
         <button class="pile draw ${C.draw.length ? '' : 'empty'}" id="drawPile" data-pile="draw" aria-label="Draw pile: ${C.draw.length} cards"><i></i><b>${C.draw.length}</b></button>
         <button class="pile used ${C.discard.length ? '' : 'empty'}" data-pile="discard" aria-label="Discard pile: ${C.discard.length} cards"><i></i><b>${C.discard.length}</b></button>
         <button id="endTurn" class="primary" data-action="end" ${C.phase !== 'player' ? 'disabled' : ''}>${C.phase === 'player' ? 'End turn' : 'Jumbies…'}</button>
       </div>
-      <div id="hand">${C.hand.map((h, i) => cardHtml(h, { attr: `data-hand="${i}"`, off: !canPlay(C, i), sel: i === sel, C })).join('')}</div></div>`;
+      <div id="hand">${C.hand.map((h, i) => cardHtml(h, { attr: `data-hand="${i}"`, off: !canPlay(C, i), sel: i === sel, C, cls: paysOut(C) && cardDef(h).type === 'attack' ? 'pay' : '' })).join('')}</div></div>`;
   },
 
   reward: () => {
@@ -379,22 +396,24 @@ const VIEWS = {
       <button class="primary" data-action="chestOk">Continue</button></div>`;
   },
 
-  dawn: () => `<div class="view scroll"><div class="pic">${ART.hero}</div><h2>J'ouvert morning!</h2>
+  dawn: () => `<div class="view scroll"><div class="pic">${ART[heroOf(run).art]}</div><h2>J'ouvert morning!</h2>
     <p>The sun comes up over the village and the jumbies flee. You made it through night ${run.night}.</p>
     <p class="gain">Score ${run.score.toLocaleString()}</p>
     <div class="stack"><button class="opt primary" data-action="nextNight"><b>Walk another night</b><span style="color:#5a3a10">Full heal. Jumbies are 20% stronger, and every point is worth more.</span></button>
-      <button class="opt" data-action="home"><b>Go home</b><span>End the run here and post your score</span></button></div></div>`,
+      <button class="opt" data-action="home"><b>Go home</b><span>End the run here and post your score</span></button></div>
+    <p class="soon">Next chapter: <b>The High Woods and the River</b>. Coming soon.</p></div>`,
 };
 
 function unitHtml(u, aiming = false, aimed = false) {
   const p = u.isPlayer, d = !p && ENEMIES[u.key];
-  const cls = ['unit', p ? 'hero' : '', d?.elite ? 'elite' : '', d?.boss ? 'boss' : '', u.dead ? 'dead' : '', aiming && !u.dead && !p ? 'target' : '', aimed ? 'aim' : ''].join(' ');
+  const cls = ['unit', p ? 'hero' : '', d?.elite ? 'elite' : '', d?.boss ? 'boss' : '', d?.minion ? 'minion' : '', u.dead ? 'dead' : '', aiming && !u.dead && !p ? 'target' : '', aimed ? 'aim' : ''].join(' ');
   const sts = STS.filter(([k]) => u.st[k] > 0).map(([k, icon]) => `<span class="st ${k}">${ICON[icon]}${u.st[k]}</span>`).join('')
     + (p ? Object.entries(u.powers).map(([k, n]) => `<span class="st pow">${ICON[CARDS[k === 'band' ? 'steelBand' : k].icon]}${n}</span>`).join('') : '');
-  return `<button class="${cls}" id="u-${p ? 'p' : u.i}" data-unit="${p ? 'p' : u.i}" aria-label="${p ? HERO.name : u.name}">
+  const H = heroOf(run);
+  return `<button class="${cls} ${p && paysOut(C) ? 'pay' : ''}" id="u-${p ? 'p' : u.i}" data-unit="${p ? 'p' : u.i}" aria-label="${p ? H.name : u.name}">
     ${p ? '<div class="intent you">YOU</div>' : intentHtml(u)}
-    <div class="art">${ART[p ? 'hero' : u.art]}</div>
-    <div class="who">${p ? HERO.name : u.name}</div>
+    <div class="art">${ART[p ? H.art : u.art]}</div>
+    <div class="who">${p ? H.name : u.name}</div>
     <div class="hprow">${u.guard ? `<span class="grd">${ICON.guard}${u.guard}</span>` : ''}<div class="bar ${u.guard ? 'guarded' : ''}"><i style="width:${(100 * u.hp) / u.maxHp}%"></i><b>${u.hp}/${u.maxHp}</b></div></div>
     <div class="sts">${sts}</div></button>`;
 }
@@ -402,28 +421,33 @@ function intentHtml(e) {
   const i = intentOf(C, e);
   if (!i) return '<div class="intent ghost"></div>';
   return `<div class="intent">${i.dmg != null ? `<span class="atk">${ICON.attack}${i.dmg}${i.hits > 1 ? `×${i.hits}` : ''}</span>` : ''}${i.guard ? `<span class="def">${ICON.guard}</span>` : ''}`
-    + `${i.buff ? `<span class="buf">${ICON.buff}</span>` : ''}${i.heal ? `<span class="buf">${ICON.heal}</span>` : ''}${i.debuff ? `<span class="dbf">${ICON.debuff}</span>` : ''}</div>`;
+    + `${i.buff ? `<span class="buf">${ICON.buff}</span>` : ''}${i.heal ? `<span class="buf">${ICON.heal}</span>` : ''}${i.debuff ? `<span class="dbf">${ICON.debuff}</span>` : ''}`
+    + `${i.burnBoss ? `<span class="atk">${ICON.fire}</span>` : ''}</div>`;
 }
 // What a jumbie is about to do, in words (tap it to read this).
 function intentWords(e) {
-  const mv = phaseDef(e).moves[e.intent], i = intentOf(C, e), out = [];
+  const mv = moveOf(e), i = intentOf(C, e), out = [];
   for (const o of mv.ops) {
     if (o.dmg != null) out.push(`Hits you for ${i.dmg}${i.hits > 1 ? ` ×${i.hits}` : ''}`);
     if (o.guard) out.push(`Guard ${o.guard}`);
     if (o.might) out.push(`Might +${o.might}`);
-    if (o.heal) out.push(`Heal ${Math.round(o.heal * e.scale)}`);
+    if (o.heal) out.push(canHeal(C, e) ? `Heal ${Math.round(o.heal * e.scale)}` : "Can't heal: her skin is salted or torn");
+    if (o.mend) out.push(`Heals her ${Math.round(o.mend * e.scale)}`);
+    if (o.burnBoss) out.push(`She gets Burn ${o.burnBoss}`);
     for (const k of ['salted', 'shaken', 'burn']) if (o[k]) out.push(`You get ${STATUS_NAME[k]} ${o[k]}`);
     if (o.addCard) out.push(`Adds ${o.addCard[1]} ${CARDS[o.addCard[0]].name} to your deck`);
   }
+  if (mv.note) out.push(mv.note);
   return out.join(' · ');
 }
 // A fighter's bubble: name and what it has on it now, its next move (jumbies) or powers (you), then what each keyword means.
 function unitTip(u) {
-  const p = u.isPlayer, has = [u.guard ? `Guard ${u.guard}` : '', ...STS.filter(([k]) => u.st[k] > 0).map(([k]) => `${STATUS_NAME[k] ?? 'Might'} ${u.st[k]}`)].filter(Boolean).join(' ');
+  const p = u.isPlayer, has = [u.guard ? `Guard ${u.guard}` : '', ...STS.filter(([k]) => u.st[k] > 0).map(([k]) => `${stName(k)} ${u.st[k]}`)].filter(Boolean).join(' ');
   const next = p ? '' : intentWords(u);
-  return `<b>${p ? HERO.name : u.name}</b>${p ? ` · ${u.hp}/${u.maxHp} HP` : ''} ${chips(has)}`
+  return `<b>${p ? heroOf(run).name : u.name}</b>${p ? ` · ${u.hp}/${u.maxHp} HP` : ''} ${chips(has)}`
+    + (p && paysOut(C) ? '<br><b>Ready to pay out:</b> your next attack deals double.' : '')
     + (p ? Object.entries(u.powers).map(([k, n]) => `<br><b>${POWERS[k].name}:</b> ${chips(POWERS[k].text(n))}`).join('')
-      : `<br>Next: <b>${phaseDef(u).moves[u.intent].name}</b> · ${chips(next)}`)
+      : `<br>Next: <b>${moveOf(u).name}</b> · ${chips(next)}`)
     + kwHtml(`${has} ${next}`);
 }
 function cardTip() {
@@ -543,6 +567,9 @@ function flushLog() {
     const later = fn => setTimeout(fn, T(k * 110));
     if (L.t === 'play') sfx.pan(L.played - 1);
     else if (L.t === 'rhythm') { banner('Rhythm!'); sfx.rhythm(); }
+    else if (L.t === 'payout') { banner('Pay out!'); sfx.rhythm(); buzz(40); }
+    else if (L.t === 'rob') { pop(el, `+${L.gold} gold`, 'st gold', k + 1); later(sfx.coin); }
+    else if (L.t === 'heal') pop(el, `+${L.n}`, 'heal', k);
     else if (L.t === 'hit') {
       const mine = L.to === 'p', big = L.lost >= (mine ? 10 : 15);
       if (!L.lost) { pop(el, 'Blocked', 'blk', k); burst(el, 'circle3', '#8ac0ff', 110, k); later(sfx.block); continue; }
@@ -551,7 +578,7 @@ function flushLog() {
       else burst(el, mine ? 'scratch1' : big ? 'star6' : 'slash3', mine ? '#ff4a5a' : big ? '#ffe066' : '#fff6d0', big ? 170 : 120, k);
       later(() => { restart(el, 'hit'); if (mine) { sfx.hurt(); buzz(big ? 60 : 30); } else sfx.hit(big); if (big) nudge(); });
     } else if (L.t === 'status') {
-      pop(el, `${STATUS_NAME[L.k]} ${L.n}`, `st ${L.k}`, k);
+      pop(el, `${stName(L.k)} ${L.n}`, `st ${L.k}`, k);
       burst(el, 'magic4', { salted: '#ffffff', shaken: '#9ad0ff', burn: '#ff9a3a' }[L.k] ?? '#ff8080', 110, k);
       later(sfx.status);
     }
@@ -665,7 +692,12 @@ async function fightOver(myC) {
   $('fx').replaceChildren(); // no damage numbers drifting over the next screen
   if (myC.over === 'win') {
     const boss = myC.kind === 'boss';
-    if (boss) { await new Promise(done => story(`${myC.enemies[0].key}Beaten`, done)); meet('devil'); }
+    if (boss) {
+      const was = heroesOpen().length;
+      await new Promise(done => story(`${myC.enemies[0].key}Beaten`, done));
+      meet('devil');
+      if (heroesOpen().length > was) ui.unlocked = HEROES[heroesOpen().at(-1)].name;
+    }
     fightWon(myC);
     C = null;
     if (boss) run.dawn = true;
@@ -752,12 +784,12 @@ function closeDeck() {
 
 // ---------- Story: characters talk in a box with their portrait; the act card; the Folklore Book ----------
 const portrait = who => (PORTRAITS.includes(who) ? `<img src="assets/portraits/${who}.png" alt="">` : '');
-const talkHtml = (who, text) => `<div class="talkbox ${who === 'hero' ? 'left' : 'right'}"><div class="face">${portrait(who)}</div>`
+const talkHtml = (who, text) => `<div class="talkbox ${who === (run?.hero ?? 'moko') ? 'left' : 'right'}"><div class="face">${portrait(who)}</div>`
   + `<div class="say"><b class="nm">${PEOPLE[who].name}</b><p>${text}</p><i class="more"></i></div></div>`;
 let talking = null;
 // Plays a scene (STORY[key]): its lines the first time, its `again` lines after that. Tap to finish a line or go on.
 function story(key, done = () => {}) {
-  const sc = STORY[key], lines = told.has(key) ? sc?.again : sc?.lines;
+  const sc = STORY[key], lines = told.has(key) ? sc?.again : sc?.[run?.hero] ?? sc?.lines;
   if (!lines?.length) return done();
   told.add(key);
   store.set('jr-told', [...told]);
@@ -803,8 +835,10 @@ function meet(key) {
   ui.newPages.push(FOLKLORE[key].name);
 }
 function newPages() {
-  if (ui.newPages.length) toast(`New in the Folklore Book: <b>${ui.newPages.join(', ')}</b>`, 3200);
+  const say = [ui.unlocked && `New hero: <b>${ui.unlocked}</b>! Choose him on your next New run.`, ui.newPages.length && `New in the Folklore Book: <b>${ui.newPages.join(', ')}</b>`];
+  if (say.some(Boolean)) toast(say.filter(Boolean).join('<br>'), ui.unlocked ? 5000 : 3200);
   ui.newPages = [];
+  ui.unlocked = null;
 }
 function openBook(key = '') {
   const f = book.has(key) && FOLKLORE[key], keys = Object.keys(FOLKLORE);
@@ -897,6 +931,7 @@ $('ui').addEventListener('click', e => {
   if (!b) return;
   if (b.dataset.board != null) return openBoard(b.dataset.board);
   if (b.dataset.page != null) return openBook(b.dataset.page);
+  if (b.dataset.hero) return startRun(b.dataset.hero);
   const a = b.dataset.action;
   if (a === 'new') newGame(false);
   else if (a === 'daily') newGame(true);

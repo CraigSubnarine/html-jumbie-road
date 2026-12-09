@@ -33,18 +33,22 @@ function fromBag(b, r, skip = () => false) {
 }
 
 // ---------- The run ----------
-const pool = rarity => Object.keys(CARDS).filter(k => CARDS[k].rarity === rarity);
+const heroOf = run => HEROES[run?.hero] ?? HEROES.moko; // runs saved before there were two heroes are the Moko Jumbie's
+const mine = (x, hero) => !x.hero || x.hero === hero; // cards and charms for everyone, or for this hero
+const pool = (rarity, hero = 'moko') => Object.keys(CARDS).filter(k => CARDS[k].rarity === rarity && mine(CARDS[k], hero));
 const hasCharm = (run, k) => run.charms.includes(k);
 const cardDef = c => { const d = CARDS[c.id]; return c.up && d.up ? { ...d, ...d.up, name: d.name + '+' } : d; };
 const canUpgrade = c => !c.up && !!CARDS[c.id].up;
 
-function newRun(seed, { daily = false } = {}) {
+function newRun(seed, { daily = false, hero = 'moko' } = {}) {
+  const H = HEROES[hero];
   const run = {
-    v: 1, seed: String(seed), daily, night: 1, hp: HERO.hp, maxHp: HERO.hp, gold: 75, score: 0,
-    deck: HERO.deck.map(id => ({ id, up: false })), charms: [HERO.charm],
+    v: 1, seed: String(seed), daily, hero, night: 1, hp: H.hp, maxHp: H.hp, gold: 75, score: 0,
+    deck: H.deck.map(id => ({ id, up: false })), charms: [H.charm],
     stats: { fights: 0, elites: 0, bosses: 0, perfect: 0 }, rareBonus: 0, removeCost: TUNE.price.remove, nextFight: null,
     r: { cards: rng(seed + '/cards'), charms: rng(seed + '/charms') },
-    bags: { common: bag(pool('common')), uncommon: bag(pool('uncommon')), rare: bag(pool('rare')), charms: bag(Object.keys(CHARMS).filter(k => k !== HERO.charm)) },
+    bags: { common: bag(pool('common', hero)), uncommon: bag(pool('uncommon', hero)), rare: bag(pool('rare', hero)),
+      charms: bag(Object.keys(CHARMS).filter(k => k !== H.charm && mine(CHARMS[k], hero))) },
   };
   startNight(run);
   return run;
@@ -53,7 +57,7 @@ function newRun(seed, { daily = false } = {}) {
 function startNight(run) {
   const s = `${run.seed}/n${run.night}`;
   Object.assign(run.r, { map: rng(s + '/map'), enc: rng(s + '/enc'), events: rng(s + '/events'), misc: rng(s + '/misc') });
-  Object.assign(run.bags, { early: bag(ACT.early.map(String)), normal: bag(ACT.normal.map(String)), elite: bag(ACT.elites.map(String)), events: bag(Object.keys(EVENTS)) });
+  Object.assign(run.bags, { early: bag(ACT.early.map(String)), normal: bag(ACT.normal.map(String)), elite: bag(ACT.elites.map(String)), events: bag(Object.keys(EVENTS).filter(k => EVENTS[k].npc !== (run.hero ?? 'moko'))) });
   run.map = genMap(run.r.map);
   Object.assign(run, { pos: null, floor: 0, fightsTonight: 0, lastEnc: null, fight: null, reward: null, shop: null, event: null });
 }
@@ -135,22 +139,32 @@ function prepareFight(run, kind) {
   }
   run.fight = { kind, enemies, n: run.fightsTonight++ };
 }
-const ST = () => ({ salted: 0, shaken: 0, burn: 0, might: 0 });
+const ST = () => ({ salted: 0, shaken: 0, burn: 0, might: 0, boast: 0 });
 const alive = C => C.enemies.filter(e => !e.dead);
+const bosses = C => alive(C).filter(e => !ENEMIES[e.key].minion); // the ones you have to beat
 const phaseDef = e => (e.phase === 2 ? ENEMIES[e.key].phase2 : ENEMIES[e.key]);
+// The move it will make: its intent, or the `ifSalted` move while it's Salted (the Soucouyant's skin shrivels).
+const moveOf = e => { const d = phaseDef(e), mv = d.moves[e.intent]; return mv?.ifSalted && e.st.salted > 0 ? d.moves[mv.ifSalted] : mv; };
+// A boss can't heal while her skin is Salted or torn up.
+const canHeal = (C, e) => !ENEMIES[e.key].boss || !C.enemies.some(m => ENEMIES[m.key].minion && (m.dead || m.st.salted > 0));
+// The Midnight Robber's Boast pays out on the next attack once it reaches 5 (less with his charm or power).
+const payAt = C => (C.p.powers.king ? 3 : hasCharm(C.run, 'skullBrim') ? 4 : 5);
+const paysOut = C => C.p.st.boast >= payAt(C);
+function makeEnemy(C, key, i, scale) {
+  const d = ENEMIES[key], hp = Math.round(ri(C.r, d.hp[0], d.hp[1]) * scale);
+  return { i, key, name: d.name, art: d.art, hp, maxHp: hp, guard: 0, st: ST(), scale, saltX2: !!d.saltX2, phase: 1, step: 0, hist: [], intent: null, dead: false };
+}
 
 function startFight(run) {
   const f = run.fight, s = `${run.seed}/n${run.night}/f${f.n}`, r = rng(s);
   const scale = 1 + TUNE.nightScale * (run.night - 1);
   const C = {
-    run, kind: f.kind, r, ai: rng(s + '/ai'), turn: 0, played: 0, phase: 'player', over: null, log: [], hpStart: run.hp,
+    run, kind: f.kind, r, ai: rng(s + '/ai'), turn: 0, played: 0, phase: 'player', over: null, log: [], hpStart: run.hp, loot: 0, x2: false,
     p: { isPlayer: true, hp: run.hp, maxHp: run.maxHp, guard: 0, beats: 0, st: ST(), powers: {} },
-    enemies: f.enemies.map((key, i) => {
-      const d = ENEMIES[key], hp = Math.round(ri(r, d.hp[0], d.hp[1]) * scale);
-      return { i, key, name: d.name, art: d.art, hp, maxHp: hp, guard: 0, st: ST(), scale, saltX2: !!d.saltX2, phase: 1, step: 0, hist: [], intent: null, dead: false };
-    }),
-    draw: shuffle(r, run.deck.map((c, uid) => ({ uid, id: c.id, up: c.up }))), hand: [], discard: [], faded: [],
+    enemies: [], hand: [], discard: [], faded: [],
   };
+  C.enemies = f.enemies.map((key, i) => makeEnemy(C, key, i, scale));
+  C.draw = shuffle(r, run.deck.map((c, uid) => ({ uid, id: c.id, up: c.up })));
   for (const e of C.enemies) {
     if (hasCharm(run, 'beads')) addStatus(C, e, 'salted', 1);
     if (hasCharm(run, 'bullHorn')) e.st.shaken += 1;
@@ -161,6 +175,7 @@ function startFight(run) {
   }
   run.nextFight = null;
   if (hasCharm(run, 'cutlass')) C.p.st.might += 1;
+  if (hasCharm(run, 'hat')) addStatus(C, C.p, 'boast', 2);
   startTurn(C);
   return C;
 }
@@ -184,12 +199,13 @@ function chooseIntent(C, e) {
 // What an enemy is about to do, with damage as it would land on you right now (for the intent bubble).
 function intentOf(C, e) {
   if (e.dead || !e.intent) return null;
-  const mv = phaseDef(e).moves[e.intent], info = { name: mv.name };
+  const mv = moveOf(e), info = { name: mv.name };
   for (const o of mv.ops) {
     if (o.dmg != null) { info.dmg = dmgCalc(e, C.p, Math.round(o.dmg * e.scale)); info.hits = o.hits ?? 1; }
     if (o.guard) info.guard = o.guard;
     if (o.might) info.buff = true;
-    if (o.heal) info.heal = true;
+    if ((o.heal && canHeal(C, e)) || o.mend) info.heal = true;
+    if (o.burnBoss) info.burnBoss = true;
     if (o.salted || o.shaken || o.burn || o.addCard) info.debuff = true;
   }
   return info;
@@ -223,6 +239,7 @@ function afterHp(C, u) {
       Object.assign(u, { phase: 2, step: 0, guard: 0, name: p2.name, art: p2.art });
       chooseIntent(C, u);
       C.log.push({ t: 'phase', e: u.i, text: ENEMIES[u.key].taunts?.[1] });
+      if (p2.spawn) { const m = makeEnemy(C, p2.spawn, C.enemies.length, u.scale); C.enemies.push(m); chooseIntent(C, m); }
     }
     return;
   }
@@ -232,7 +249,12 @@ function afterHp(C, u) {
   u.dead = true;
   u.intent = null;
   C.log.push({ t: 'die', e: u.i });
-  if (!alive(C).length) C.over = 'win';
+  const d = ENEMIES[u.key];
+  if (d.tornBurn) for (const b of bosses(C)) addStatus(C, b, 'burn', d.tornBurn);
+  if (hasCharm(C.run, 'coffinShoes')) addStatus(C, C.p, 'boast', 1);
+  if (bosses(C).length) return;
+  for (const m of alive(C)) { Object.assign(m, { hp: 0, dead: true, intent: null }); C.log.push({ t: 'die', e: m.i }); } // minions go with their boss
+  C.over = 'win';
 }
 function addStatus(C, u, k, n) {
   if (k === 'salted' && !u.isPlayer && hasCharm(C.run, 'saltPouch')) n += 1;
@@ -267,16 +289,17 @@ function startTurn(C) {
   P.guard = 0;
   tickBurn(C, P);
   if (C.over) return;
-  P.beats = HERO.beats + (C.turn === 1 && hasCharm(C.run, 'tamboo') ? 1 : 0);
+  P.beats = heroOf(C.run).beats + (C.turn === 1 && hasCharm(C.run, 'tamboo') ? 1 : 0);
   if (C.turn === 1 && hasCharm(C.run, 'blue')) P.guard += 8;
   if (P.powers.spirit) P.st.might += P.powers.spirit;
   if (P.powers.blessing) P.guard += P.powers.blessing;
-  drawCards(C, HERO.draw);
+  if (P.powers.drum) addStatus(C, P, 'boast', P.powers.drum);
+  drawCards(C, heroOf(C.run).draw);
 }
 
 // ---------- Cards ----------
 const allOps = d => [...d.ops, ...(d.rhythm ?? [])];
-const needsTarget = c => allOps(cardDef(c)).some(o => ((o.dmg != null || o.salted || o.shaken || o.burn) && !o.all && !o.random) || o.dmgGuard);
+const needsTarget = c => allOps(cardDef(c)).some(o => ((o.dmg != null || o.salted || o.shaken || o.burn) && !o.all && !o.random) || o.dmgGuard || o.dmgBoast);
 function canPlay(C, i) {
   const c = C.hand[i];
   if (!c || C.over || C.phase !== 'player') return false;
@@ -292,8 +315,17 @@ function playCard(C, i, ti) {
   C.hand.splice(i, 1);
   C.played++;
   C.log.push({ t: 'play', card: c, played: C.played, target: needsTarget(c) ? target.i : null });
+  const pay = d.type === 'attack' && paysOut(C), spent = C.p.st.boast; // a payout spends the Boast you had, not what this card adds
+  if (pay) C.log.push({ t: 'payout' });
+  C.x2 = pay;
   playerOps(C, d.ops, target);
   if (d.rhythm && C.played >= 3 && !C.over) { C.log.push({ t: 'rhythm' }); playerOps(C, d.rhythm, target); }
+  C.x2 = false;
+  if (pay) {
+    C.p.st.boast -= spent;
+    for (const e of alive(C)) addStatus(C, e, 'shaken', 1);
+    if (hasCharm(C.run, 'purse')) C.loot += 5;
+  }
   if (C.played === 3 && !C.over) {
     if (C.p.powers.section) C.p.guard += C.p.powers.section;
     if (hasCharm(C.run, 'steelpan')) drawCards(C, 1);
@@ -306,10 +338,15 @@ function playerOps(C, ops, target) {
   const P = C.p;
   for (const o of ops) {
     if (C.over) return;
-    if (o.dmg != null || o.dmgGuard) {
+    if (o.dmg != null || o.dmgGuard || o.dmgBoast) {
+      const base = o.dmgGuard ? P.guard : o.dmgBoast ? o.dmgBoast * P.st.boast : o.dmg, rob = heroOf(C.run).rob;
       for (let h = 0; h < (o.hits ?? 1) && !C.over; h++) {
         const ts = o.all ? alive(C) : o.random ? [pick(C.r, alive(C))] : [target.dead ? null : target];
-        for (const t of ts) if (t && !t.dead) hurt(C, t, dmgCalc(P, t, o.dmgGuard ? P.guard : o.dmg));
+        for (const t of ts) {
+          if (!t || t.dead) continue;
+          hurt(C, t, dmgCalc(P, t, base) * (C.x2 ? 2 : 1));
+          if (t.dead && rob) { C.loot += rob; C.log.push({ t: 'rob', e: t.i, gold: rob }); } // the Robber's killing blows rob gold
+        }
       }
     }
     if (o.guard) P.guard += o.guard;
@@ -317,10 +354,12 @@ function playerOps(C, ops, target) {
     if (o.draw) drawCards(C, o.draw);
     if (o.beats) P.beats += o.beats;
     if (o.might) P.st.might += o.might;
+    if (o.boast) addStatus(C, P, 'boast', o.boast);
     for (const k of ['salted', 'shaken', 'burn']) if (o[k]) for (const t of o.all ? alive(C) : [target]) if (!t.dead) addStatus(C, t, k, o[k]);
     if (o.power) P.powers[o.power[0]] = (P.powers[o.power[0]] ?? 0) + o.power[1];
   }
 }
+function heal(C, u, n) { n = Math.min(n, u.maxHp - u.hp); if (n > 0) { u.hp += n; C.log.push({ t: 'heal', e: u.i, n }); } }
 function enemyOps(C, e, ops) {
   const P = C.p;
   for (const o of ops) {
@@ -328,7 +367,9 @@ function enemyOps(C, e, ops) {
     if (o.dmg != null) for (let h = 0; h < (o.hits ?? 1) && !C.over; h++) hurt(C, P, dmgCalc(e, P, Math.round(o.dmg * e.scale)));
     if (o.guard) e.guard += o.guard;
     if (o.might) e.st.might += o.might;
-    if (o.heal) e.hp = Math.min(e.maxHp, e.hp + Math.round(o.heal * e.scale));
+    if (o.heal && canHeal(C, e)) heal(C, e, Math.round(o.heal * e.scale));
+    if (o.mend) for (const b of bosses(C)) if (canHeal(C, b)) heal(C, b, Math.round(o.mend * e.scale));
+    if (o.burnBoss) for (const b of bosses(C)) addStatus(C, b, 'burn', o.burnBoss);
     for (const k of ['salted', 'shaken', 'burn']) if (o[k]) addStatus(C, P, k, o[k]);
     if (o.addCard) for (let n = 0; n < o.addCard[1]; n++) C.draw.splice(ri(C.r, 0, C.draw.length), 0, { uid: 1000 + C.turn * 10 + n, id: o.addCard[0], up: false });
   }
@@ -346,7 +387,7 @@ function endTurn(C) {
 }
 function enemyAct(C, e) {
   if (e.dead || C.over || C.phase !== 'enemy') return;
-  const mv = phaseDef(e).moves[e.intent];
+  const mv = moveOf(e);
   C.log.push({ t: 'act', e: e.i, name: mv.name });
   enemyOps(C, e, mv.ops);
 }
@@ -370,7 +411,7 @@ function fightWon(C) {
   addScore(run, TUNE.score[kind]);
   if (C.p.hp >= C.hpStart) { run.stats.perfect++; addScore(run, TUNE.score.perfect); }
   if (hasCharm(run, 'cocoaTea')) run.hp = Math.min(run.maxHp, run.hp + 5);
-  const g = TUNE.gold[kind], gold = Math.round(ri(run.r.misc, g[0], g[1]) * (hasCharm(run, 'mauby') ? 1.25 : 1));
+  const g = TUNE.gold[kind], gold = Math.round((ri(run.r.misc, g[0], g[1]) + C.loot) * (hasCharm(run, 'mauby') ? 1.25 : 1));
   run.gold += gold;
   const charm = kind === 'elite' ? drawCharm(run) : null;
   if (charm) gainCharm(run, charm);
@@ -495,9 +536,11 @@ function nextNight(run) {
 // Short on purpose: a verb and a number, one effect per line (joined with \n), keywords as "Keyword N" so the UI can
 // show them as coloured chips ("Deal 7", "Salted 2 to ALL", "Rhythm: Draw 1").
 const STATUS_NAME = { salted: 'Salted', shaken: 'Shaken', burn: 'Burn' };
-function opText(o, C) {
-  const n = v => (C ? dmgCalc(C.p, null, v) : v), to = o.all ? ' to ALL' : o.random ? ' to a random jumbie' : '';
+function opText(o, C, x = 1) {
+  const n = v => (C ? dmgCalc(C.p, null, v) * x : v), to = o.all ? ' to ALL' : o.random ? ' to a random jumbie' : '';
   if (o.dmgGuard) return 'Deal damage equal to your Guard';
+  if (o.dmgBoast) return C ? `Deal ${n(o.dmgBoast * C.p.st.boast)} (${o.dmgBoast} per Boast)` : `Deal ${o.dmgBoast} per Boast`;
+  if (o.boast) return `Boast +${o.boast}`;
   if (o.dmg != null) return `Deal ${n(o.dmg)}${o.hits > 1 ? ` ×${o.hits}` : ''}${to}`;
   if (o.guard) return `Guard ${o.guard}`;
   if (o.heal) return `Heal ${o.heal}`;
@@ -508,11 +551,12 @@ function opText(o, C) {
   for (const k of Object.keys(STATUS_NAME)) if (o[k]) return `${STATUS_NAME[k]} ${o[k]}${to}`;
   return '';
 }
+// In a fight, an attack that will pay out shows its doubled damage.
 function cardText(c, C) {
   const d = cardDef(c);
   if (d.text) return d.text;
-  const lines = d.ops.map(o => opText(o, C));
-  if (d.rhythm) lines.push(`Rhythm: ${d.rhythm.map(o => opText(o, C)).join(', ')}`);
+  const x = C && d.type === 'attack' && paysOut(C) ? 2 : 1, lines = d.ops.map(o => opText(o, C, x));
+  if (d.rhythm) lines.push(`Rhythm: ${d.rhythm.map(o => opText(o, C, x)).join(', ')}`);
   if (d.fade) lines.push('Fade');
   return lines.join('\n');
 }

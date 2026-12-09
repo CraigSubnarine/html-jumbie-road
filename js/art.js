@@ -30,6 +30,41 @@ const ART = {
     <path d="M41.6 25.5 Q50 21.5 58.4 25.5 L57.6 30 Q50 27.5 42.4 30 Z" fill="#fff6e0" ${O} stroke-width="1.2"/>
     <circle cx="46.5" cy="26.8" r="1.4" fill="${LINE}"/><circle cx="53.5" cy="26.8" r="1.4" fill="${LINE}"/>
     <path d="M47 32.5 Q50 34.5 53 32.5" stroke="${LINE}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`),
+
+  // The Midnight Robber: a wide red-brimmed hat hung with skulls and fringe, a purple cape lined red, coffin shoes,
+  // and a cap gun fired into the air.
+  robber: svg(`
+    <path d="M32 46 Q14 82 17 109 L83 109 Q86 82 68 46 Z" fill="#3a2a6a" ${O}/>
+    <path d="M33 50 Q20 82 22 106 M67 50 Q80 82 78 106" stroke="#e8344a" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+    ${limb('M62 52 L74 42 L79 27', '#3a2a6a', 5)}
+    <g ${O}><rect x="76.5" y="12" width="6" height="13" rx="1.5" fill="#b8b8c8"/><path d="M76 23 L84 23 L85 30 L79 31 Z" fill="#7a4a26"/>
+      <circle cx="79.5" cy="27" r="3.2" fill="${SKIN}"/></g>
+    <path d="M79.5 9 L79.5 3 M83 10 L88 5 M76 10 L71 5" stroke="#ffd23a" stroke-width="2.2" stroke-linecap="round"/>
+    ${limb('M38 52 L27 66 L25 77', '#3a2a6a', 5)}
+    <circle cx="25" cy="78" r="3.2" fill="${SKIN}" ${O}/>
+    <g ${O}><rect x="40" y="84" width="8.5" height="26" rx="2" fill="#2a2050"/><rect x="51.5" y="84" width="8.5" height="26" rx="2" fill="#2a2050"/></g>
+    <path d="M44 86 L44 108 M56 86 L56 108" stroke="#e8344a" stroke-width="2.2"/>
+    <g ${O}><path d="M37 109 L49 109 L50.5 113 L48 119 L39 119 L36 113 Z" fill="#9a6a3a"/>
+      <path d="M51 109 L63 109 L64.5 113 L62 119 L53 119 L50 113 Z" fill="#9a6a3a"/></g>
+    <g ${O}><path d="M38 46 L62 46 L64 86 L36 86 Z" fill="#fff0d0"/><rect x="35.5" y="79" width="29" height="7" rx="2" fill="#ffd23a"/></g>
+    <path d="M39 48 L62 80" stroke="#ffd23a" stroke-width="4"/>
+    <circle cx="50" cy="62" r="4.4" fill="#fff" ${O} stroke-width="1.4"/><circle cx="48.4" cy="61.6" r="1" fill="${LINE}"/><circle cx="51.6" cy="61.6" r="1" fill="${LINE}"/>
+    <circle cx="50" cy="41" r="8.5" fill="${SKIN}" ${O}/>
+    <circle cx="46.8" cy="40.5" r="1.4" fill="${LINE}"/><circle cx="53.2" cy="40.5" r="1.4" fill="${LINE}"/>
+    <path d="M44 45 Q50 42.5 56 45 Q53 47 50 45.5 Q47 47 44 45 Z" fill="${LINE}"/>
+    <path d="M34 31 Q36 9 50 8 Q64 9 66 31 Z" fill="#3a2a6a" ${O}/>
+    <path d="M35.5 25 L64.5 25" stroke="#ffd23a" stroke-width="3"/>
+    <ellipse cx="50" cy="31" rx="41" ry="6.5" fill="#e8344a" ${O}/>
+    <path d="M12 34 L11 41 M17 35.5 L16.5 43 M22 36.5 L22 43 M27 37 L27.5 43 M73 37 L72.5 43 M78 36.5 L78 43 M83 35.5 L83.5 43 M88 34 L89 41" stroke="#ffd23a" stroke-width="2" stroke-linecap="round"/>
+    ${[[50, 17, 4.2], [24, 31, 3], [76, 31, 3]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" ${O} stroke-width="1.2"/>`
+      + `<circle cx="${x - r * 0.38}" cy="${y - r * 0.1}" r="${r * 0.24}" fill="${LINE}"/><circle cx="${x + r * 0.38}" cy="${y - r * 0.1}" r="${r * 0.24}" fill="${LINE}"/>`).join('')}`),
+  // The Soucouyant's skin, shed and lying on the road: an empty face at one end.
+  skin: svg(`
+    <path d="M8 112 Q10 97 26 98 Q36 90 50 95 Q64 88 76 97 Q92 96 93 110 Q82 119 62 114 Q48 120 33 115 Q18 120 8 112 Z" fill="#b07a50" ${O}/>
+    <path d="M36 101 Q44 106 54 101 M60 100 Q68 106 78 102 M30 110 Q44 114 58 109 M64 110 Q74 113 84 108" stroke="#7a4a2a" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+    <path d="M9 104 Q4 98 10 95 M12 101 Q9 94 15 93" stroke="#e8e0d8" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <ellipse cx="18" cy="104" rx="2.4" ry="3" fill="${LINE}"/><ellipse cx="26" cy="103" rx="2.4" ry="3" fill="${LINE}"/>
+    <path d="M18 111 Q22 108.5 26 111" stroke="${LINE}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`, '0 80 100 42'),
   // Douen: a child-sized figure in a green smock, huge straw hat, no face, feet on backwards.
   douen: svg(`
     ${limb('M40 64 L30 84 M60 64 L70 82', SKIN)}
@@ -193,6 +228,7 @@ const ICON = {
   lantern: g('<path d="M9 5 L15 5 L17 9 L17 17 L7 17 L7 9 Z M10 3 L14 3 M9 20 L15 20"/><path d="M12 11 L12 14"/>'),
   beats: g('<path d="M3 12 L7 12 L9 6 L13 18 L15 12 L21 12"/>'),
   tale: g('<path d="M4 5 L20 5 L20 15 L12 15 L7 19 L7 15 L4 15 Z"/>'),
+  shout: g('<path d="M3 10 L7 10 L13 5 L13 19 L7 14 L3 14 Z M16 9 Q18.5 12 16 15 M18.5 6 Q23 12 18.5 18"/>'),
   sun: g('<circle cx="12" cy="14" r="4"/><path d="M12 4 L12 7 M4 14 L7 14 M17 14 L20 14 M6 8 L8 10 M18 8 L16 10 M3 20 L21 20"/>'),
   eye: g('<path d="M2 12 Q12 4 22 12 Q12 20 2 12 Z"/><circle cx="12" cy="12" r="3"/>'),
   wave: g('<path d="M3 9 Q7 5 11 9 T19 9 M3 15 Q7 11 11 15 T19 15"/>'),

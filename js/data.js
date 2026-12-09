@@ -1,40 +1,53 @@
 // Jumbie Road: all the game's content as data. Plain script (globals), loaded first; rules.js reads it, and
 // tools/check.js loads it in Node. Numbers here are the tuning knobs.
 
-const HERO = { name: 'Moko Jumbie', hp: 70, beats: 3, draw: 5, deck: ['kick', 'kick', 'kick', 'kick', 'kick', 'sway', 'sway', 'sway', 'sway', 'pinch'], charm: 'beads',
-  ending: "The Moko Jumbie strides home over the J'ouvert crowd with mud on his stilts. He leans them on Tantie's porch and sleeps till next Carnival." };
+// The heroes (story: ../jumbie-road-story.md). `unlock`: the story scene that unlocks one (STORY key, once seen).
+// `art` is the ART key, and the key is also who talks (PEOPLE) and the Folklore Book page.
+const HEROES = {
+  moko: { name: 'Moko Jumbie', role: 'The Protector', art: 'hero', hp: 70, beats: 3, draw: 5, charm: 'beads', rhythm: true,
+    deck: ['kick', 'kick', 'kick', 'kick', 'kick', 'sway', 'sway', 'sway', 'sway', 'pinch'],
+    blurb: 'Rhythm, Salt and Guard. Tall enough to see the jumbies coming.',
+    ending: "The Moko Jumbie strides home over the J'ouvert crowd with mud on his stilts. He leans them on Tantie's porch and sleeps till next Carnival." },
+  robber: { name: 'Midnight Robber', role: 'The Talker', art: 'robber', hp: 66, beats: 3, draw: 5, charm: 'hat', rob: 5,
+    deck: ['capGun', 'capGun', 'capGun', 'capGun', 'cape', 'cape', 'cape', 'cape', 'bigTalk', 'bigTalk'],
+    unlock: 'soucouyantBeaten', locked: 'Beat the Soucouyant to unlock him.',
+    blurb: 'Boast, then pay out: at 5, your next attack deals double and Shakes every jumbie. Each killing blow robs 5 gold.',
+    ending: 'The Midnight Robber walks home at sunrise, whistle blowing, pockets full. By next Carnival the story of this night is twice as long.' },
+};
 
 // Card ops (run in order by rules.js `runOps`):
 //   dmg (+hits, all, random)   damage to the target (or every / a random enemy); Might, Shaken and Salted apply
 //   guard, heal, draw, beats    for you
 //   salted / shaken / burn      applied to the target (or `all` enemies)
-//   might                        for you
+//   might, boast                 for you
 //   dmgGuard                     deal damage equal to your Guard
+//   dmgBoast: n                  deal n for each Boast you have
 //   power: [key, n]              a lasting effect for this fight (POWERS below)
 // `rhythm` ops run too when this is the 3rd (or later) card you play this turn. `up` overrides fields when upgraded.
+// `hero`: only that hero is offered it (no `hero`: everyone).
 const CARDS = {
   // Starter
   kick:    { name: 'Stilt Kick', rarity: 'starter', type: 'attack', cost: 1, icon: 'kick', ops: [{ dmg: 6 }], up: { ops: [{ dmg: 9 }] } },
   sway:    { name: 'Sway', rarity: 'starter', type: 'skill', cost: 1, icon: 'guard', ops: [{ guard: 5 }], up: { ops: [{ guard: 8 }] } },
   pinch:   { name: 'Pinch of Salt', rarity: 'starter', type: 'attack', cost: 2, icon: 'salt', ops: [{ dmg: 8 }, { salted: 2 }], up: { ops: [{ dmg: 10 }, { salted: 3 }] } },
   // Common
-  highStep:  { name: 'High Step', rarity: 'common', type: 'attack', cost: 1, icon: 'kick', ops: [{ dmg: 9 }], up: { ops: [{ dmg: 12 }] } },
-  stride:    { name: 'Long Stride', rarity: 'common', type: 'attack', cost: 1, icon: 'foot', ops: [{ dmg: 5 }, { draw: 1 }], up: { ops: [{ dmg: 8 }, { draw: 1 }] } },
-  ribbons:   { name: 'Ribbon Twirl', rarity: 'common', type: 'attack', cost: 1, icon: 'sweep', ops: [{ dmg: 4, all: true }], up: { ops: [{ dmg: 7, all: true }] } },
-  towerOver: { name: 'Tower Over', rarity: 'common', type: 'skill', cost: 1, icon: 'mask', ops: [{ guard: 6 }, { shaken: 1 }], up: { ops: [{ guard: 8 }, { shaken: 2 }] } },
+  highStep:  { name: 'High Step', hero: 'moko', rarity: 'common', type: 'attack', cost: 1, icon: 'kick', ops: [{ dmg: 9 }], up: { ops: [{ dmg: 12 }] } },
+  stride:    { name: 'Long Stride', hero: 'moko', rarity: 'common', type: 'attack', cost: 1, icon: 'foot', ops: [{ dmg: 5 }, { draw: 1 }], up: { ops: [{ dmg: 8 }, { draw: 1 }] } },
+  ribbons:   { name: 'Ribbon Twirl', hero: 'moko', rarity: 'common', type: 'attack', cost: 1, icon: 'sweep', ops: [{ dmg: 4, all: true }], up: { ops: [{ dmg: 7, all: true }] } },
+  towerOver: { name: 'Tower Over', hero: 'moko', rarity: 'common', type: 'skill', cost: 1, icon: 'mask', ops: [{ guard: 6 }, { shaken: 1 }], up: { ops: [{ guard: 8 }, { shaken: 2 }] } },
   torch:     { name: 'Flambeau Swing', rarity: 'common', type: 'attack', cost: 1, icon: 'fire', ops: [{ dmg: 5 }, { burn: 3 }], up: { ops: [{ dmg: 6 }, { burn: 5 }] } },
-  stomp:     { name: 'Stomp', rarity: 'common', type: 'attack', cost: 2, icon: 'foot', ops: [{ dmg: 12 }], rhythm: [{ dmg: 6 }], up: { ops: [{ dmg: 15 }], rhythm: [{ dmg: 8 }] } },
-  backStep:  { name: 'Back Pedal', rarity: 'common', type: 'skill', cost: 1, icon: 'guard', ops: [{ guard: 7 }], rhythm: [{ draw: 1 }], up: { ops: [{ guard: 10 }] } },
+  stomp:     { name: 'Stomp', hero: 'moko', rarity: 'common', type: 'attack', cost: 2, icon: 'foot', ops: [{ dmg: 12 }], rhythm: [{ dmg: 6 }], up: { ops: [{ dmg: 15 }], rhythm: [{ dmg: 8 }] } },
+  backStep:  { name: 'Back Pedal', hero: 'moko', rarity: 'common', type: 'skill', cost: 1, icon: 'guard', ops: [{ guard: 7 }], rhythm: [{ draw: 1 }], up: { ops: [{ guard: 10 }] } },
   drumroll:  { name: 'Drumroll', rarity: 'common', type: 'skill', cost: 0, icon: 'drum', ops: [{ draw: 1 }], up: { ops: [{ draw: 2 }] } },
   saltLine:  { name: 'Salt Line', rarity: 'common', type: 'skill', cost: 1, icon: 'salt', ops: [{ guard: 4 }, { salted: 1, all: true }], up: { ops: [{ guard: 6 }, { salted: 2, all: true }] } },
-  quickFeet: { name: 'Quick Feet', rarity: 'common', type: 'attack', cost: 0, icon: 'foot', ops: [{ dmg: 3 }], rhythm: [{ dmg: 3 }], up: { ops: [{ dmg: 4 }], rhythm: [{ dmg: 4 }] } },
-  shakeDown: { name: 'Shake Down', rarity: 'common', type: 'attack', cost: 1, icon: 'kick', ops: [{ dmg: 4, hits: 2 }], up: { ops: [{ dmg: 6, hits: 2 }] } },
+  quickFeet: { name: 'Quick Feet', hero: 'moko', rarity: 'common', type: 'attack', cost: 0, icon: 'foot', ops: [{ dmg: 3 }], rhythm: [{ dmg: 3 }], up: { ops: [{ dmg: 4 }], rhythm: [{ dmg: 4 }] } },
+  shakeDown: { name: 'Shake Down', hero: 'moko', rarity: 'common', type: 'attack', cost: 1, icon: 'kick', ops: [{ dmg: 4, hits: 2 }], up: { ops: [{ dmg: 6, hits: 2 }] } },
   // Uncommon
   panRoll:   { name: 'Pan Roll', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'drum', ops: [{ dmg: 3, hits: 3 }], up: { ops: [{ dmg: 4, hits: 3 }] } },
   jabWhip:   { name: 'Jab Whip', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'whip', ops: [{ dmg: 7 }, { salted: 1 }, { shaken: 1 }], up: { ops: [{ dmg: 9 }, { salted: 2 }, { shaken: 1 }] } },
-  sweep:     { name: 'Stilt Sweep', rarity: 'uncommon', type: 'attack', cost: 2, icon: 'sweep', ops: [{ dmg: 10, all: true }], up: { ops: [{ dmg: 14, all: true }] } },
+  sweep:     { name: 'Stilt Sweep', hero: 'moko', rarity: 'uncommon', type: 'attack', cost: 2, icon: 'sweep', ops: [{ dmg: 10, all: true }], up: { ops: [{ dmg: 14, all: true }] } },
   spirit:    { name: 'Carnival Spirit', rarity: 'uncommon', type: 'power', cost: 2, icon: 'spirit', ops: [{ power: ['spirit', 1] }], up: { cost: 1 } },
-  section:   { name: 'Rhythm Section', rarity: 'uncommon', type: 'power', cost: 1, icon: 'note', ops: [{ power: ['section', 4] }], up: { ops: [{ power: ['section', 6] }] } },
+  section:   { name: 'Rhythm Section', hero: 'moko', rarity: 'uncommon', type: 'power', cost: 1, icon: 'note', ops: [{ power: ['section', 4] }], up: { ops: [{ power: ['section', 6] }] } },
   bushBath:  { name: 'Bush Bath', rarity: 'uncommon', type: 'skill', cost: 1, icon: 'heart', fade: true, ops: [{ heal: 5 }], up: { ops: [{ heal: 8 }] } },
   lantern:   { name: 'Lantern Glow', rarity: 'uncommon', type: 'skill', cost: 1, icon: 'lantern', ops: [{ guard: 8 }, { draw: 1 }], up: { ops: [{ guard: 11 }, { draw: 1 }] } },
   costume:   { name: 'Mas Costume', rarity: 'uncommon', type: 'skill', cost: 2, icon: 'mask', ops: [{ guard: 15 }], up: { ops: [{ guard: 20 }] } },
@@ -43,11 +56,31 @@ const CARDS = {
   robberTalk:{ name: 'Robber Talk', rarity: 'uncommon', type: 'skill', cost: 1, icon: 'tale', fade: true, ops: [{ shaken: 2, all: true }], up: { ops: [{ shaken: 3, all: true }] } },
   // Rare
   jouvert:   { name: "J'ouvert Morning", rarity: 'rare', type: 'attack', cost: 3, icon: 'sun', fade: true, ops: [{ dmg: 24, all: true }], up: { ops: [{ dmg: 32, all: true }] } },
-  blessing:  { name: "Moko's Blessing", rarity: 'rare', type: 'power', cost: 2, icon: 'spirit', ops: [{ power: ['blessing', 5] }], up: { ops: [{ power: ['blessing', 7] }] } },
-  saltEarth: { name: 'Salt the Earth', rarity: 'rare', type: 'skill', cost: 1, icon: 'salt', ops: [{ salted: 3, all: true }], rhythm: [{ salted: 2, all: true }], up: { ops: [{ salted: 4, all: true }], rhythm: [{ salted: 3, all: true }] } },
+  blessing:  { name: "Moko's Blessing", hero: 'moko', rarity: 'rare', type: 'power', cost: 2, icon: 'spirit', ops: [{ power: ['blessing', 5] }], up: { ops: [{ power: ['blessing', 7] }] } },
+  saltEarth: { name: 'Salt the Earth', hero: 'moko', rarity: 'rare', type: 'skill', cost: 1, icon: 'salt', ops: [{ salted: 3, all: true }], rhythm: [{ salted: 2, all: true }], up: { ops: [{ salted: 4, all: true }], rhythm: [{ salted: 3, all: true }] } },
   steelBand: { name: 'Steel Band', rarity: 'rare', type: 'power', cost: 3, icon: 'note', ops: [{ power: ['band', 2] }], up: { cost: 2 } },
-  giantStep: { name: 'Giant Step', rarity: 'rare', type: 'attack', cost: 2, icon: 'foot', ops: [{ dmgGuard: true }], up: { cost: 1 } },
+  giantStep: { name: 'Giant Step', hero: 'moko', rarity: 'rare', type: 'attack', cost: 2, icon: 'foot', ops: [{ dmgGuard: true }], up: { cost: 1 } },
   fireDance: { name: 'Fire Dance', rarity: 'rare', type: 'power', cost: 1, icon: 'fire', ops: [{ power: ['fireDance', 1] }, { burn: 3, all: true }], up: { ops: [{ power: ['fireDance', 1] }, { burn: 6, all: true }] } },
+  // The Midnight Robber. Boast builds up; at 5 his next attack pays out (double damage, every jumbie Shaken 1).
+  capGun:     { name: 'Cap Gun', hero: 'robber', rarity: 'starter', type: 'attack', cost: 1, icon: 'gun', ops: [{ dmg: 6 }], up: { ops: [{ dmg: 9 }] } },
+  cape:       { name: 'Swirl the Cape', hero: 'robber', rarity: 'starter', type: 'skill', cost: 1, icon: 'cape', ops: [{ guard: 5 }], up: { ops: [{ guard: 8 }] } },
+  bigTalk:    { name: 'Big Talk', hero: 'robber', rarity: 'starter', type: 'skill', cost: 1, icon: 'shout', ops: [{ boast: 3 }, { guard: 3 }], up: { ops: [{ boast: 4 }, { guard: 5 }] } },
+  whistle:    { name: 'Whistle Blast', hero: 'robber', rarity: 'common', type: 'attack', cost: 1, icon: 'whistle', ops: [{ dmg: 5 }, { boast: 1 }], up: { ops: [{ dmg: 8 }, { boast: 1 }] } },
+  hearMe:     { name: 'Hear Me!', hero: 'robber', rarity: 'common', type: 'skill', cost: 0, icon: 'shout', ops: [{ boast: 1 }], up: { ops: [{ boast: 2 }] } },
+  coffinStomp:{ name: 'Coffin Stomp', hero: 'robber', rarity: 'common', type: 'attack', cost: 2, icon: 'coffin', ops: [{ dmg: 12 }, { boast: 1 }], up: { ops: [{ dmg: 16 }, { boast: 1 }] } },
+  moneyBox:   { name: 'Money Box', hero: 'robber', rarity: 'common', type: 'skill', cost: 1, icon: 'money', ops: [{ guard: 6 }, { boast: 1 }], up: { ops: [{ guard: 9 }, { boast: 1 }] } },
+  thunderTalk:{ name: 'Thunder Talk', hero: 'robber', rarity: 'common', type: 'skill', cost: 1, icon: 'thunder', ops: [{ shaken: 1, all: true }, { boast: 1 }], up: { ops: [{ shaken: 2, all: true }, { boast: 1 }] } },
+  quickDraw:  { name: 'Quick Draw', hero: 'robber', rarity: 'common', type: 'attack', cost: 0, icon: 'gun', ops: [{ dmg: 4 }], up: { ops: [{ dmg: 6 }] } },
+  hatTip:     { name: 'Tip the Hat', hero: 'robber', rarity: 'common', type: 'skill', cost: 1, icon: 'hat', ops: [{ guard: 5 }, { draw: 1 }], up: { ops: [{ guard: 7 }, { draw: 1 }] } },
+  cashIn:     { name: 'Cash In', hero: 'robber', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'money', ops: [{ dmgBoast: 3 }], up: { ops: [{ dmgBoast: 4 }] } },
+  lightning:  { name: 'Lightning Is My Lamp', hero: 'robber', rarity: 'uncommon', type: 'attack', cost: 2, icon: 'lightning', ops: [{ dmg: 8, all: true }, { boast: 1 }], up: { ops: [{ dmg: 11, all: true }, { boast: 1 }] } },
+  drumTalk:   { name: 'Thunder Is My Drum', hero: 'robber', rarity: 'uncommon', type: 'power', cost: 1, icon: 'drum', ops: [{ power: ['drum', 1] }], up: { cost: 0 } },
+  tallTale:   { name: 'Tall Tale', hero: 'robber', rarity: 'uncommon', type: 'skill', cost: 1, icon: 'scroll', fade: true, ops: [{ boast: 3 }, { draw: 1 }], up: { cost: 0 } },
+  coffinLid:  { name: 'Coffin Lid', hero: 'robber', rarity: 'uncommon', type: 'skill', cost: 2, icon: 'coffin', ops: [{ guard: 13 }, { boast: 1 }], up: { ops: [{ guard: 18 }, { boast: 1 }] } },
+  dareYou:    { name: 'I Dare You', hero: 'robber', rarity: 'uncommon', type: 'skill', cost: 1, icon: 'skull', ops: [{ shaken: 2 }, { salted: 1 }, { boast: 1 }], up: { ops: [{ shaken: 3 }, { salted: 2 }, { boast: 1 }] } },
+  kingRoad:   { name: 'King of the Road', hero: 'robber', rarity: 'rare', type: 'power', cost: 2, icon: 'crown', ops: [{ power: ['king', 1] }], up: { cost: 1 } },
+  lastWord:   { name: 'The Last Word', hero: 'robber', rarity: 'rare', type: 'attack', cost: 3, icon: 'bolt', fade: true, ops: [{ dmg: 28 }], up: { ops: [{ dmg: 36 }] } },
+  ledger:     { name: "The Devil's Ledger", hero: 'robber', rarity: 'rare', type: 'skill', cost: 1, icon: 'quill', fade: true, ops: [{ boast: 5 }], up: { cost: 0 } },
   // Not offered as rewards: added by enemies and events.
   lured:     { name: 'Lured', rarity: 'status', type: 'curse', cost: null, icon: 'eye', unplayable: true, fadeAtEnd: true, text: 'Unplayable\nGone at the end of your turn' },
   riverCurse:{ name: "River's Grudge", rarity: 'curse', type: 'curse', cost: null, icon: 'wave', unplayable: true, text: 'Unplayable\nStays in your deck' },
@@ -60,6 +93,8 @@ const POWERS = {
   blessing:  { name: "Moko's Blessing", text: n => `Each turn: Guard ${n}` },
   band:      { name: 'Steel Band', text: n => `Each card played: Deal ${n} to a random jumbie` },
   fireDance: { name: 'Fire Dance', text: () => 'Burn never goes down' },
+  drum:      { name: 'Thunder Is My Drum', text: n => `Each turn: Boast +${n}` },
+  king:      { name: 'King of the Road', text: () => 'Boast pays out at 3' },
 };
 
 // What each keyword means, shown when you lift a card that uses it.
@@ -72,15 +107,16 @@ const KEYWORDS = {
   Rhythm: 'Bonus if it is your 3rd card (or later) this turn.',
   Fade: 'Gone for the rest of the fight once played.',
   Beats: 'Your energy. 3 each turn to play cards.',
+  Boast: 'Big talk. At 5, your next attack pays out: double damage, and every jumbie gets Shaken 1.',
 };
 
-// Charms (relics). Effects live in rules.js, keyed by these names.
+// Charms (relics). Effects live in rules.js, keyed by these names. `hero`: only that hero finds it.
 const CHARMS = {
   beads:    { name: 'Jumbie Beads', icon: 'beads', text: 'Fight start: Salted 1 to ALL' },
   cocoaTea: { name: 'Cocoa Tea', icon: 'cup', text: 'After each fight: Heal 5' },
   blue:     { name: 'Washing Blue', icon: 'blue', text: 'Fight start: Guard 8' },
   flambeau: { name: 'Flambeau', icon: 'fire', text: 'Fight start: Burn 3 to ALL' },
-  steelpan: { name: 'Steelpan', icon: 'pan', text: 'On Rhythm: Draw 1' },
+  steelpan: { name: 'Steelpan', hero: 'moko', icon: 'pan', text: 'On Rhythm: Draw 1' },
   tamboo:   { name: 'Tamboo Bamboo', icon: 'bamboo', text: 'First turn: Beats +1' },
   calabash: { name: 'Calabash', icon: 'gourd', text: '+10 max HP' },
   cutlass:  { name: 'Cutlass', icon: 'blade', text: 'Fight start: Might +1' },
@@ -88,11 +124,17 @@ const CHARMS = {
   coconut:  { name: 'Coconut Water', icon: 'coconut', text: "Resting at Tantie's heals 15 more" },
   mauby:    { name: 'Mauby Bark', icon: 'leaf', text: '+25% gold' },
   saltPouch:{ name: 'Salt Pouch', icon: 'salt', text: 'Salted you give is 1 higher' },
+  hat:      { name: "Robber's Hat", hero: 'robber', icon: 'hat', text: 'Fight start: Boast +2' },
+  coffinShoes: { name: 'Coffin Shoes', hero: 'robber', icon: 'coffin', text: 'A jumbie dies: Boast +1' },
+  skullBrim:{ name: 'Skull Brim', hero: 'robber', icon: 'skull', text: 'Boast pays out at 4' },
+  purse:    { name: "Robber's Purse", hero: 'robber', icon: 'money', text: 'Each payout: +5 gold' },
 };
 
 // Enemy moves use the same ops, aimed at you: dmg (+hits), guard, might (for itself), salted / shaken / burn (on you),
-// heal (itself), addCard: [card, n] (into your draw pile). Each enemy either cycles through `cycle` after its `first`
-// move, or picks from `weights` (never the same move three times in a row). Intents show before you act.
+// heal (itself), addCard: [card, n] (into your draw pile), mend (heals the boss), burnBoss (Burn on the boss).
+// Each enemy either cycles through `cycle` after its `first` move, or picks from `weights` (never the same move three
+// times in a row). Intents show before you act. A move's `ifSalted` is the move it does instead while Salted; `note`
+// is shown when you tap it. A `minion` doesn't need beating: it dies with its boss.
 const ENEMIES = {
   douen: { name: 'Douen', art: 'douen', hp: [14, 18], weights: { scratch: 0.65, call: 0.35 },
     moves: { scratch: { name: 'Scratch', ops: [{ dmg: 6 }] }, call: { name: 'Calls Your Name', ops: [{ dmg: 3 }, { shaken: 1 }] } } },
@@ -111,9 +153,14 @@ const ENEMIES = {
   soucouyant: { name: 'Soucouyant', art: 'soucouyant', hp: [170, 170], boss: true, saltX2: true, first: 'hex', cycle: ['claw', 'cackle', 'claw', 'hex'],
     moves: { hex: { name: 'Old Hex', ops: [{ salted: 2 }, { shaken: 1 }] }, claw: { name: 'Claw', ops: [{ dmg: 12 }] }, cackle: { name: 'Cackle', ops: [{ guard: 14 }, { might: 1 }] } },
     // At half health she sheds her skin and flies as a ball of fire.
-    phase2: { at: 0.5, name: 'Soucouyant (Fireball)', art: 'fireball', first: 'fireball', cycle: ['blaze', 'suck', 'fireball'],
+    // Her skin stays on the road (`spawn`): salt it or tear it up, or it creeps back and heals her.
+    phase2: { at: 0.5, name: 'Soucouyant (Fireball)', art: 'fireball', spawn: 'skin', first: 'fireball', cycle: ['blaze', 'suck', 'fireball'],
       moves: { fireball: { name: 'Fireball', ops: [{ dmg: 11 }, { burn: 3 }] }, blaze: { name: 'Blaze', ops: [{ dmg: 4, hits: 3 }] }, suck: { name: 'Blood Suck', ops: [{ dmg: 9 }, { heal: 8 }] } } },
     taunts: ['Ah smell sweet blood on the road tonight...', 'Yuh salt cyah hold me! Watch me shed this skin!'] },
+  // While it's Salted or torn up (beaten), she can't heal; tearing it up sets her on fire (tornBurn).
+  skin: { name: 'Her Skin', art: 'skin', hp: [20, 20], minion: true, tornBurn: 10, cycle: ['creep'],
+    moves: { creep: { name: 'Creep Back', ifSalted: 'shrivel', note: 'Salt it or tear it up to stop it.', ops: [{ mend: 6 }] },
+      shrivel: { name: 'Shrivel', note: "Salted, it can't creep back, and she can't heal.", ops: [{ burnBoss: 3 }] } } },
 };
 
 const ACT = {
@@ -165,6 +212,14 @@ const EVENTS = {
       { label: 'Shoe in hand, walk home backwards', note: 'Upgrade a random card', out: { upgrade: true } },
       { label: 'Grab the gold', note: "+75 gold. Add River's Grudge (a curse) to your deck", out: { gold: 75, addCard: 'riverCurse' } },
     ] },
+  // The heroes you aren't playing turn up as folk tales (`npc`: never while you play them).
+  robber: { title: 'The Midnight Robber', art: 'robber', npc: 'robber', pages: ['robber'],
+    talk: ['robber', 'Halt! I am the Robber of the Midnight Road! Thunder is my drum and lightning is my lamp. Who dares walk MY road?'],
+    text: 'A man in black blocks the road, his wide hat hung with skulls. He wants a robber-talk contest.',
+    options: [
+      { label: 'Boast back', note: 'Even odds: get Robber Talk, or lose 6 HP', out: { gamble: [0.5, { addCard: 'robberTalk' }, { hp: -6 }] } },
+      { label: 'Drop a coin in his money box', note: '-20 gold. Upgrade a random card', need: { gold: 20 }, out: { gold: -20, upgrade: true } },
+    ] },
   silkCotton: { title: 'The Silk Cotton Tree', art: 'tree', pages: ['tree', 'devil'],
     talk: ['tree', 'Come closer, little stilt-man. I could teach you something old... Just tell me your name first.'],
     text: 'Jumbies whisper from the roots of a giant silk cotton tree. One voice is deeper than the rest.',
@@ -176,9 +231,10 @@ const EVENTS = {
 
 // ---------- Story (see ../jumbie-road-story.md). Every line is our own, written in the style. ----------
 // Who talks. Their portrait is assets/portraits/<key>.png once it's listed in PORTRAITS (until then the frame is blank).
-// The hero talks from the left, everyone else from the right.
+// The hero you're playing talks from the left, everyone else from the right.
 const PEOPLE = {
-  hero: { name: 'Moko Jumbie' },
+  moko: { name: 'Moko Jumbie' },
+  robber: { name: 'Midnight Robber' },
   anansi: { name: 'Anansi' },
   soucouyant: { name: 'Soucouyant' },
   lagahoo: { name: 'Lagahoo' },
@@ -190,27 +246,28 @@ const PEOPLE = {
 };
 const PORTRAITS = []; // keys of PEOPLE whose assets/portraits/<key>.png exists
 
-// Scenes: [who, line]. `lines` play the first time, `again` (if any) every time after. A boss's or elite's scene is
-// keyed by its enemy key and plays when you first meet it; after that it speaks in a bubble (its taunts).
+// Scenes: [who, line]. `lines` play the first time (or the hero's own lines, keyed by hero, if any), `again` (if any)
+// every time after. A boss's or elite's scene is keyed by its enemy key and plays when you first meet it; after that it
+// speaks in a bubble (its taunts).
 const STORY = {
   intro: { lines: [
     ['anansi', 'Psst! Down here, tall man. Is me, Anansi. Sit a minute, let me tell you a story.'],
     ['anansi', "Tonight is Dimanche Gras, the Sunday before Carnival. Every year the old mas walks the roads, so the jumbies stay in the bush and J'ouvert can come."],
     ['anansi', 'But this year the Devil move into the big silk cotton tree, and he open up his Book.'],
     ['anansi', "Every name written in that Book before the J'ouvert drums belong to him. Fill the Book, and morning never come."],
-    ['hero', 'Not while I standing on these stilts. Somebody have to walk the road.'],
+    ['moko', 'Not while I standing on these stilts. Somebody have to walk the road.'],
     ['anansi', 'Then walk, Moko Jumbie. Start on the village road. The Soucouyant waiting at the end, and she owe the Devil plenty.'],
   ] },
   soucouyant: { lines: [
     ['soucouyant', 'Ah smell sweet blood on the road tonight...'],
-    ['hero', 'I know you, old lady. Your skin hanging behind the door, and you out flying as fire.'],
+    ['moko', 'I know you, old lady. Your skin hanging behind the door, and you out flying as fire.'],
     ['soucouyant', 'Every drop I take, I sell to the one in the silk cotton tree. Tonight he paying in names!'],
-    ['hero', 'Then I bring salt for your skin, and rice for your doorstep.'],
+    ['moko', 'Then I bring salt for your skin, and rice for your doorstep.'],
     ['soucouyant', 'Hah! Come, stilt-man. Come let me taste you.'],
   ] },
   soucouyantBeaten: { lines: [
     ['soucouyant', 'Aieee! Not the salt! My skin, I must get back in my skin!'],
-    ['hero', 'She drop something as she fly off. A page torn out of a big book... with every name in the village on it.'],
+    ['moko', 'She drop something as she fly off. A page torn out of a big book... with every name in the village on it.'],
     ['anansi', "So the Devil's Book is real. One page saved, Moko. The rest of it still open, somewhere in the night."],
   ] },
   dawn: {
@@ -222,20 +279,36 @@ const STORY = {
   },
   lagahoo: { lines: [
     ['lagahoo', 'Chain and coffin, stilt-man. I drag the one... and you go fill the other.'],
-    ['hero', 'Change your shape all you want. From up here, I see you coming.'],
+    ['moko', 'Change your shape all you want. From up here, I see you coming.'],
+  ], robber: [
+    ['lagahoo', 'Chain and coffin, big-mouth. I drag the one... and you go fill the other.'],
+    ['robber', 'Chains? I wear chains of GOLD, dog! Step aside before I talk you back in your coffin.'],
   ] },
   diablesse: { lines: [
     ['diablesse', 'Such a tall, handsome man. Come walk with me a little way, off the road...'],
-    ['hero', 'I see the cow foot under that long skirt, madame. My shirt going inside out.'],
+    ['moko', 'I see the cow foot under that long skirt, madame. My shirt going inside out.'],
+  ], robber: [
+    ['diablesse', 'Such a fine, loud gentleman. Come walk with me a little way, off the road...'],
+    ['robber', 'Madame, I see that cow foot. The Robber of the Midnight Road walks with NOBODY!'],
+  ] },
+  // The Robber's first run.
+  robberIntro: { lines: [
+    ['anansi', "Dimanche Gras again, and the Devil's Book still open. Who walking the road tonight?"],
+    ['robber', 'I am the Robber of the Midnight Road! Thunder is my drum and lightning is my lamp!'],
+    ['robber', "Last Carnival I boast I would rob the Devil's own ledger. He take me at my word and write MY name in his Book."],
+    ['anansi', 'So you have till J\'ouvert to rob it back. Talk loud, Robber. Boast enough, and your words pay out.'],
   ] },
 };
 
 // The Folklore Book, narrated by Anansi: a page unlocks when you meet each one. `from` credits the islands, `lore` is
 // the story as it's told, `road` is how it plays here.
 const FOLKLORE = {
-  hero: { name: 'Moko Jumbie', art: 'hero', from: 'Trinidad and Tobago, from West African roots',
+  moko: { name: 'Moko Jumbie', art: 'hero', from: 'Trinidad and Tobago, from West African roots',
     lore: "Carnival's stilt-walker, dressed in bright colours and standing high over the crowd. Moko is often said to be a West African guardian spirit, tall enough to see evil coming. Many say the spirit crossed the ocean with the enslaved ancestors to watch over them.",
     road: 'That is you. Salt, Guard and Rhythm are your tools.' },
+  robber: { name: 'Midnight Robber', art: 'robber', from: 'Trinidad and Tobago Carnival',
+    lore: 'An outlaw of the old Carnival in a wide hat hung with skulls, a long cape and coffin-shaped shoes. He blocks your way and blasts you with robber talk, thundering boasts of his terrible deeds in the tradition of the West African griots, until you pay him a coin to let you pass.',
+    road: 'Boast, then pay out: double damage, and every jumbie Shaken. Every killing blow robs gold.' },
   anansi: { name: 'Anansi', art: 'anansi', from: 'The Akan stories of Ghana, Jamaica, and across the Caribbean',
     lore: 'The spider trickster, called Anancy in Jamaica. In the old tale he won all the stories in the world from Nyame, the Sky God, so every story is an Anansi story. This book too.',
     road: 'His bargains always cost you something.' },
@@ -262,7 +335,7 @@ const FOLKLORE = {
     road: 'Beckon fills your hand with Lured cards. They are gone at the end of your turn.' },
   soucouyant: { name: 'Soucouyant', art: 'soucouyant', from: 'Trinidad and Tobago, Dominica, Guadeloupe (Guyana and Jamaica call her Ole Higue)',
     lore: 'An old woman by day. At night she sheds her skin and flies as a ball of fire to drink blood. Rice or sand at the door makes her stop and count every grain, and salt in her skin stops her putting it back on. Trinidad tells that she sells the blood to the demon in the silk cotton tree.',
-    road: 'Salt hurts her double. At half health she sheds her skin and burns.' },
+    road: 'Salt hurts her double. At half health she sheds her skin and leaves it on the road: salt it or tear it up, or it creeps back to heal her.' },
   papaBois: { name: 'Papa Bois', art: 'papaBois', from: 'Trinidad and Tobago',
     lore: 'The keeper of the forest: an old man with goat hooves and leaves in his beard, who blows a horn to warn the animals of hunters. Greet him politely, "Bonjour, vieux papa", and never stare at his hooves.',
     road: 'Greet him for max HP, or ask for his horn.' },

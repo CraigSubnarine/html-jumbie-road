@@ -11,6 +11,10 @@ const PICK = {
   heart: 'herbs-bundle', lantern: 'lantern-flame', beats: 'heart-beats', tale: 'talk', sun: 'sunrise', eye: 'eyeball',
   wave: 'wave-crest', beads: 'primitive-necklace', cup: 'coffee-cup', blue: 'water-drop', bamboo: 'bamboo',
   blade: 'machete', horn: 'hunting-horn', coconut: 'coconuts', leaf: 'oak-leaf',
+  // The Midnight Robber
+  gun: 'revolver', cape: 'cape', shout: 'shouting', whistle: 'whistle', coffin: 'coffin', money: 'coins', thunder: 'lightning-storm',
+  lightning: 'lightning-branches', scroll: 'scroll-unfurled', skull: 'skull-crossed-bones', crown: 'crowned-skull', quill: 'quill-ink',
+  hat: 'sombrero', bolt: 'skull-bolt',
 };
 
 const authors = new Set(), out = {};

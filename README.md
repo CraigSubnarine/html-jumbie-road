@@ -4,7 +4,7 @@ A roguelike deckbuilder steeped in Caribbean folklore. You are the Moko Jumbie, 
 
 Play it: https://craigsubnarine.github.io/html-jumbie-road/
 
-**Status:** v1.1, 2026-12-08. Act 1 (The Village Road) is complete and endless (Walk another night). v1.1 is the readability pass after Craig's first play: a brighter scene, colour fighters, cream cards with game-icons pictures, drag-to-play, sparks and real hit sounds. A follow-up the same day: the floor and score text got a dark backing (it sat on the moon), the card help strip grows on taller phones so keyword lines aren't cut off, and fight-start banners and boss speech no longer hide the intent bubbles or the YOU tag. 2026-12-09, Craig's layout notes: the help strip under the fighters is gone. Tapping a jumbie, a card or a charm opens a bubble right next to it, and first-time tips pop up once. The row over the hand is compact: the Beats orb with the Rhythm pips on its rim, a face-down draw pile and a face-up discard pile (tap either to see its cards), and End turn. Also short card text: cards, charms and jumbie intents read as a verb and a number ("Deal 6", "Guard 5"), one effect per line, with keywords as coloured chips that match the badges on the fighters. Then the story for Act 1 (story in `../jumbie-road-story.md`): characters talk in a box with a framed portrait (the hero on the left, everyone else on the right; tap to finish a line or go on, Skip to end it). A first run opens with Anansi telling why the night matters. Bosses and strong jumbies have a scene the first time you meet them, the Soucouyant drops a page of the Devil's Book when beaten, Anansi greets the dawn, and folk tales open with whoever you meet talking. Each night opens with an act card. The **Folklore Book** on the main menu collects a page for every jumbie and folk tale you meet (15), crediting the islands each story comes from. The portrait frames are blank until Craig's art. The design calls and next steps are in `../jumbie-road-plan.md`.
+**Status:** v1.1, 2026-12-08. Act 1 (The Village Road) is complete and endless (Walk another night). v1.1 is the readability pass after Craig's first play: a brighter scene, colour fighters, cream cards with game-icons pictures, drag-to-play, sparks and real hit sounds. A follow-up the same day: the floor and score text got a dark backing (it sat on the moon), the card help strip grows on taller phones so keyword lines aren't cut off, and fight-start banners and boss speech no longer hide the intent bubbles or the YOU tag. 2026-12-09, Craig's layout notes: the help strip under the fighters is gone. Tapping a jumbie, a card or a charm opens a bubble right next to it, and first-time tips pop up once. The row over the hand is compact: the Beats orb with the Rhythm pips on its rim, a face-down draw pile and a face-up discard pile (tap either to see its cards), and End turn. Also short card text: cards, charms and jumbie intents read as a verb and a number ("Deal 6", "Guard 5"), one effect per line, with keywords as coloured chips that match the badges on the fighters. Then the story for Act 1 (story in `../jumbie-road-story.md`): characters talk in a box with a framed portrait (the hero on the left, everyone else on the right; tap to finish a line or go on, Skip to end it). A first run opens with Anansi telling why the night matters. Bosses and strong jumbies have a scene the first time you meet them, the Soucouyant drops a page of the Devil's Book when beaten, Anansi greets the dawn, and folk tales open with whoever you meet talking. Each night opens with an act card. The **Folklore Book** on the main menu collects a page for every jumbie and folk tale you meet (15), crediting the islands each story comes from. The portrait frames are blank until Craig's art. Then build step 2: the Soucouyant's skin stays on the road when she sheds it (a second target: Salted, it shrivels and burns her instead of creeping back to heal her; torn up, she catches fire), and the second hero, the **Midnight Robber** (unlocked by beating the Soucouyant; Boast builds up and pays out on his next attack for double damage and Shaken on every jumbie; killing blows rob 5 gold; his own 19 cards and 4 charms, sharing the rest). New runs open a Choose your mas screen once he's unlocked, and he turns up as a folk tale when you play the Moko Jumbie. The morning screen says the next chapter (The High Woods and the River) is coming. The design calls and next steps are in `../jumbie-road-plan.md`.
 
 ## How to play
 
@@ -24,6 +24,7 @@ Play it: https://craigsubnarine.github.io/html-jumbie-road/
 - A score, the best run, and two leaderboards: best run and the **Daily road** (the same seed for everyone each day, UTC).
 - A loss tells you how close you were. The run saves at every map step, so it's easy to stop and come back.
 - The Folklore Book: a page for every jumbie and folk tale you meet, so there's something to collect besides the score.
+- A second hero to unlock (the Midnight Robber), who plays very differently.
 
 ## Run it locally
 
@@ -37,7 +38,7 @@ Serve the folder over http (the `gamedev` preview at http://localhost:8765/html-
 
 | File | What |
 |---|---|
-| `js/data.js` | All content and tuning: hero, cards, powers, charms, enemies, the act, events, the story (`PEOPLE`, `STORY` scenes, `FOLKLORE` pages), rewards, prices, score. |
+| `js/data.js` | All content and tuning: heroes, cards, powers, charms, enemies, the act, events, the story (`PEOPLE`, `STORY` scenes, `FOLKLORE` pages), rewards, prices, score. |
 | `js/rules.js` | Pure rules (no DOM): seeded RNG, bags, the map, combat, rewards, shop, events. The run is plain JSON. |
 | `js/art.js` | SVG art behind keys (`ART.douen`, `ICON.salt`...), so painted art can replace any of it. Fighters are drawn in colour with a dark outline. |
 | `js/ui.js` | Screens, input, effects, sound, saves, accounts. |
@@ -45,7 +46,7 @@ Serve the folder over http (the `gamedev` preview at http://localhost:8765/html-
 | `js/icons.js` | Card and charm pictures from game-icons.net, generated by `node tools/icons.js` from `../asset-library` (the key-to-icon list is in that tool). |
 | `assets/fx/` | Kenney particle PNGs (white), tinted per effect with a CSS mask. |
 | `assets/sound/` | Kenney hit, block and card sounds (.ogg) and the night crickets loop (.mp3). |
-| `assets/portraits/` | (Not yet.) Talk-box portraits: `<who>.png`, square, named after the `PEOPLE` key in `js/data.js` (`hero`, `anansi`, `soucouyant`...). Add the key to `PORTRAITS` in `js/data.js` to switch it on. |
+| `assets/portraits/` | (Not yet.) Talk-box portraits: `<who>.png`, square, named after the `PEOPLE` key in `js/data.js` (`moko`, `robber`, `anansi`, `soucouyant`...). Add the key to `PORTRAITS` in `js/data.js` to switch it on. |
 
 ## Credits
 

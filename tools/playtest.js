@@ -16,12 +16,13 @@ const check = (name, ok, detail = '') => {
 };
 const PHONE = { viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
-// story: play the story scenes as a first-time player; otherwise they count as already seen (dawn's short line still plays).
+// story: play the story scenes as a first-time player; otherwise they count as already seen (dawn's short line still
+// plays), except the Soucouyant's defeat, so the Midnight Robber stays locked and New run goes straight to the map.
 async function open(browser, options, story = false) {
   const ctx = await browser.newContext(options);
   await ctx.addInitScript(story => { // animations 20× faster
     window.jrSpeed = 0.05;
-    if (!story && !localStorage.getItem('jr-told')) localStorage.setItem('jr-told', '["intro","soucouyant","soucouyantBeaten","dawn","lagahoo","diablesse"]');
+    if (!story && !localStorage.getItem('jr-told')) localStorage.setItem('jr-told', '["intro","soucouyant","dawn","lagahoo","diablesse","robberIntro"]');
   }, story);
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -100,7 +101,7 @@ async function phone(browser) {
   check('phone: the next tap goes to the next line', (await talk()).shown !== t1.shown);
   await tap('#talkSkip');
   check('phone: Skip ends the story and opens the map', (await view()) === 'map');
-  check('phone: Anansi and the Moko Jumbie are in the Folklore Book', await page.evaluate(() => JSON.parse(localStorage.getItem('jr-book')).join() === 'hero,anansi'));
+  check('phone: Anansi and the Moko Jumbie are in the Folklore Book', await page.evaluate(() => JSON.parse(localStorage.getItem('jr-book')).join() === 'moko,anansi'));
   const starts = await page.locator('.node.can').count();
   check('phone: the map offers at least two ways to start, and the Soucouyant at the top', starts >= 2 && (await page.locator('.node.boss').count()) === 1, `${starts} starts`);
   check('phone: the map fits the width', await fitsWidth());
@@ -193,6 +194,8 @@ async function phone(browser) {
   const rooms = ['reward', 'event', 'shop', 'rest', 'chest'].filter(r => !seenViews.has(r));
   check('phone: the run visited a reward, an event, the shop, a rest and the treasure', !rooms.length, `missed ${rooms.join(', ')}`);
   check('phone: beating the Soucouyant counts on the run (score and stats)', await page.evaluate(() => jr.run.stats.bosses === 1 && jr.run.score > 400));
+  check('phone: beating the Soucouyant unlocks the Midnight Robber', await page.evaluate(() => JSON.parse(localStorage.getItem('jr-told')).includes('soucouyantBeaten')));
+  check('phone: dawn says the next chapter is coming', /High Woods and the River/.test(await page.evaluate(() => document.querySelector('.soon')?.textContent)));
   await shot('phone-07-dawn.png');
   await tap('[data-action=nextNight]');
   const n2 = await page.evaluate(() => ({ night: jr.run.night, hp: jr.run.hp === jr.run.maxHp, where: document.getElementById('where').textContent }));
@@ -226,19 +229,31 @@ async function phone(browser) {
   check('phone: a lost run is no longer saved', !over.saved);
   await shot('phone-08-over.png');
   await tap('#over [data-action=again]');
-  check('phone: Play again starts a new run on night 1, without the story again', (await view()) === 'map' && (await page.evaluate(() => jr.run.night === 1 && jr.run.score === 0)));
+  const picks = await page.evaluate(() => [...document.querySelectorAll('#heroes .heroPick:not(:disabled)')].map(b => b.dataset.hero).join());
+  check('phone: Play again lets you choose your hero: the Moko Jumbie or the Midnight Robber', (await visible(page, 'heroes')) && picks === 'moko,robber', picks);
+  await shot('phone-09-heroes.png');
+  await tap('#heroes [data-hero=robber]');
+  const rt = await page.evaluate(() => ({ state: jr.state, hero: jr.run?.hero, who: document.querySelector('#talkIn .nm')?.textContent, side: document.querySelector('#talkIn .talkbox')?.className }));
+  check("phone: the Robber's first run opens with his own story", rt.state === 'talk' && rt.hero === 'robber' && rt.who === 'Anansi', JSON.stringify(rt));
+  for (let n = 0; n < 20 && (await page.evaluate(() => jr.state === 'talk')); n++) await tap('#talk');
+  check('phone: then the map, on night 1, with his deck', (await view()) === 'map' && (await page.evaluate(() => jr.run.night === 1 && jr.run.score === 0 && jr.run.deck[0].id === 'capGun' && jr.run.charms[0] === 'hat')));
+  await tap('.node.can');
+  await idle();
+  const rf = await page.evaluate(() => ({ who: document.querySelector('#u-p .who')?.textContent, boast: document.querySelector('#u-p .st.boast')?.textContent, pips: document.getElementById('rhythm')?.hidden }));
+  check("phone: the Robber fights as himself, starting with Boast 2 from his hat, and no Rhythm pips", rf.who === 'Midnight Robber' && rf.boast === '2' && rf.pips, JSON.stringify(rf));
+  await shot('phone-09-robber.png');
 
   // The Folklore Book, from the main menu.
   await tap('#pauseBtn');
   await tap('#pause [data-action=menu]');
   const bk = await page.evaluate(() => document.getElementById('bookBtn').textContent);
-  check('phone: the menu shows how much of the Folklore Book you found', /Folklore Book \((\d+)\/15\)/.test(bk) && Number(bk.match(/\((\d+)/)[1]) >= 8, bk);
+  check('phone: the menu shows how much of the Folklore Book you found', /Folklore Book \((\d+)\/16\)/.test(bk) && Number(bk.match(/\((\d+)/)[1]) >= 8, bk);
   await tap('#bookBtn');
-  await shot('phone-09-book.png');
+  await shot('phone-10-book.png');
   await tap('#book [data-page="soucouyant"]');
   const pg = await page.evaluate(() => document.querySelector('#book .page')?.textContent ?? '');
   check('phone: a Folklore Book page tells the story and credits the islands', /Soucouyant/.test(pg) && /Trinidad/.test(pg) && /On the road/.test(pg), pg.slice(0, 80));
-  await shot('phone-10-page.png');
+  await shot('phone-11-page.png');
   await tap('#book [data-action=back]');
   check('phone: Back from the book returns to the menu', await visible(page, 'main'));
   check('phone: no page errors', !errors.length, errors.slice(0, 3).join(' | '));

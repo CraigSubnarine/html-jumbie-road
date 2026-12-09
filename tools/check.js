@@ -5,8 +5,8 @@ for (const f of ['data.js', 'rules.js']) vm.runInThisContext(fs.readFileSync(pat
 
 let fails = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `  (${detail})` : ''}`); if (!ok) fails++; };
-const fightWith = (keys, deck = HERO.deck) => {
-  const run = newRun('test');
+const fightWith = (keys, deck = HEROES.moko.deck, hero = 'moko') => {
+  const run = newRun('test', { hero });
   run.deck = deck.map(id => ({ id, up: false }));
   run.charms = [];
   run.fight = { kind: 'fight', enemies: keys, n: 0 };
@@ -70,7 +70,7 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   const s = fightWith(['soucouyant']).enemies[0]; s.st.salted = 1;
   check('salt burns the Soucouyant double', dmgCalc(fightWith(['douen']).p, s, 6) === 12);
   const G = fightWith(['bacoo']); G.p.guard = 5; hurt(G, G.p, 8);
-  check('Guard soaks damage first', G.p.hp === HERO.hp - 3 && G.p.guard === 0);
+  check('Guard soaks damage first', G.p.hp === HEROES.moko.hp - 3 && G.p.guard === 0);
   G.p.guard = 9; enemyTurn(G); check('your Guard is gone at the start of your turn', G.p.guard === 0);
 }
 
@@ -111,8 +111,60 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   const W = fightWith(['douen']); let triple = false;
   for (let t = 0; t < 40; t++) { const h = W.enemies[0].hist; if (h.length >= 3 && h.slice(-3).every(m => m === h[h.length - 1])) triple = true; W.p.hp = 999; enemyTurn(W); }
   check('a weighted enemy never repeats a move three times', !triple);
-  const all = Object.keys(ENEMIES).every(k => { const d = ENEMIES[k]; return [d, d.phase2].filter(Boolean).every(p => [p.first, ...(p.cycle ?? []), ...Object.keys(p.weights ?? {})].filter(Boolean).every(m => p.moves[m])); });
+  const all = Object.keys(ENEMIES).every(k => { const d = ENEMIES[k]; return [d, d.phase2].filter(Boolean).every(p => [p.first, ...(p.cycle ?? []), ...Object.keys(p.weights ?? {}), ...Object.values(p.moves).map(m => m.ifSalted)].filter(Boolean).every(m => p.moves[m])); });
   check('every enemy move exists', all);
+}
+
+// --- The Soucouyant's skin ---
+{
+  const S = fightWith(['soucouyant']), s = S.enemies[0];
+  hurt(S, s, s.hp - Math.floor(s.maxHp / 2));
+  const skin = S.enemies[1];
+  check('she leaves her skin on the road as a second target', skin?.key === 'skin' && !skin.dead && skin.intent === 'creep');
+  s.hp -= 20; const h0 = s.hp; S.p.hp = 999; S.phase = 'enemy'; enemyAct(S, skin);
+  check('her skin creeps back and heals her', s.hp === h0 + 6, `${h0} -> ${s.hp}`);
+  skin.st.salted = 1; const h1 = s.hp; enemyAct(S, skin);
+  check('a Salted skin shrivels instead: no heal, and she burns', s.hp === h1 && s.st.burn === 3 && moveOf(skin).name === 'Shrivel');
+  s.intent = 'suck'; const h2 = s.hp; enemyAct(S, s);
+  check("she can't heal while her skin is Salted", s.hp === h2 && !intentOf(S, s).heal);
+  skin.st.salted = 0; hurt(S, skin, 99);
+  check('tearing up her skin sets her on fire, and she still has to be beaten', skin.dead && s.st.burn === 3 + 10 && !S.over);
+  hurt(S, s, 9999);
+  check('beating her wins the fight', S.over === 'win');
+  const T = fightWith(['soucouyant']), t = T.enemies[0];
+  hurt(T, t, t.hp - Math.floor(t.maxHp / 2)); hurt(T, t, 9999);
+  check('her skin goes with her if you beat her first', T.over === 'win' && T.enemies.every(e => e.dead));
+}
+
+// --- The Midnight Robber ---
+{
+  const R = HEROES.robber, run = newRun('rob', { hero: 'robber' });
+  check('the Robber starts with his own deck, charm and HP', run.deck.length === 10 && run.charms[0] === 'hat' && run.hp === R.hp && run.deck.every(c => CARDS[c.id]));
+  const offered = ['common', 'uncommon', 'rare'].flatMap(r => run.bags[r].all);
+  check("the Robber is offered his cards and shared ones, never the Moko Jumbie's", offered.every(id => mine(CARDS[id], 'robber')) && offered.includes('cashIn') && !offered.includes('stomp'));
+  const mok = newRun('mok');
+  check("the Moko Jumbie never sees the Robber's cards or charms", ['common', 'uncommon', 'rare'].every(r => mok.bags[r].all.every(id => CARDS[id].hero !== 'robber')) && mok.bags.charms.all.every(k => CHARMS[k].hero !== 'robber'));
+  check("the Robber doesn't meet himself on the road", !newRun('r2', { hero: 'robber' }).bags.events.all.includes('robber') && mok.bags.events.all.includes('robber'));
+  const C = fightWith(['bacoo'], R.deck, 'robber'); C.run.charms = ['hat'];
+  const D = startFight(Object.assign(C.run, { fight: { kind: 'fight', enemies: ['bacoo'], n: 0 } })), e = D.enemies[0], P = D.p;
+  check("the Robber's Hat: every fight starts with Boast 2", P.st.boast === 2);
+  hand(D, ['bigTalk', 'capGun', 'capGun']); P.beats = 3;
+  playCard(D, 0);
+  check('Big Talk: Boast +3', P.st.boast === 5);
+  P.st.boast = 4; const hp0 = e.hp; playCard(D, 0, 0);
+  check('below 5 Boast an attack hits normally', hp0 - e.hp === 6 && P.st.boast === 4);
+  P.st.boast = 5; const hp1 = e.hp; playCard(D, 0, 0);
+  check('at 5 Boast the next attack pays out: double damage, every jumbie Shaken, Boast spent', hp1 - e.hp === 12 && e.st.shaken === 1 && P.st.boast === 0, `${hp1 - e.hp} ${e.st.shaken} ${P.st.boast}`);
+  P.st.boast = 5; hand(D, ['whistle']); P.beats = 1; playCard(D, 0, 0);
+  check("a paying attack keeps its own Boast", P.st.boast === 1);
+  P.st.boast = 4; hand(D, ['cashIn']); P.beats = 1;
+  check('Cash In reads its damage from your Boast', cardText(D.hand[0], D).startsWith('Deal 12') && cardText(D.hand[0]).startsWith('Deal 3 per Boast'));
+  P.st.boast = 5; check('an attack that will pay out shows double damage', cardText(D.hand[0], D).startsWith('Deal 30'));
+  const K = fightWith(['douen'], R.deck, 'robber'), k = K.enemies[0]; hand(K, ['capGun']); K.p.beats = 1; k.hp = 3; playCard(K, 0, 0);
+  const rw = fightWon(K);
+  check('a killing blow robs 5 gold, paid with the fight gold', K.over === 'win' && K.loot === 5 && rw.gold >= TUNE.gold.fight[0] + 5);
+  const texts = Object.keys(CHARMS).map(k => CHARMS[k].text);
+  check('every charm says what it does', texts.every(Boolean));
 }
 
 // --- Events, shop, rest ---
@@ -126,11 +178,12 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   });
   check('every event option works and never kills you', ok);
   // The story: every speaker exists and every line fits the phone's talk box; every jumbie and folk tale has its page.
-  const said = Object.values(STORY).flatMap(sc => [...sc.lines, ...(sc.again ?? [])]).concat(Object.values(EVENTS).filter(e => e.talk).map(e => e.talk));
+  const said = Object.values(STORY).flatMap(sc => Object.values(sc).flat()).concat(Object.values(EVENTS).filter(e => e.talk).map(e => e.talk));
   const badLine = said.find(([who, line]) => !PEOPLE[who] || !line || line.length > 150);
   check('every story line has a speaker and fits the talk box (150 characters)', !badLine, badLine?.join(': '));
-  const noPage = [...Object.keys(ENEMIES), ...Object.values(EVENTS).flatMap(e => e.pages ?? [])].filter(k => !FOLKLORE[k]);
-  check('every jumbie and every folk tale has a Folklore Book page', !noPage.length, noPage.join(', '));
+  const noPage = [...Object.keys(ENEMIES).filter(k => !ENEMIES[k].minion), ...Object.keys(HEROES), ...Object.values(EVENTS).flatMap(e => e.pages ?? [])].filter(k => !FOLKLORE[k] || !PEOPLE[k] && HEROES[k]);
+  check('every hero, jumbie and folk tale has a Folklore Book page (and every hero can talk)', !noPage.length, noPage.join(', '));
+  check('every hero unlocks from a real scene', Object.values(HEROES).every(h => !h.unlock || STORY[h.unlock]));
   const big = Object.keys(ENEMIES).filter(k => ENEMIES[k].boss || ENEMIES[k].elite);
   check('every boss and elite has a first-meeting scene and a line for later meetings', big.every(k => STORY[k] && ENEMIES[k].taunts?.[0]), big.join(', '));
   check('every boss has a scene for when it is beaten', big.filter(k => ENEMIES[k].boss).every(k => STORY[`${k}Beaten`]));
@@ -174,8 +227,11 @@ function botTurn(C) {
         if (o.beats) s += 5 * o.beats;
         if (o.heal) s += Math.min(o.heal, C.p.maxHp - C.p.hp);
         if (o.might) s += 4;
+        if (o.boast) s += 3 * o.boast;
+        if (o.dmgBoast) s += o.dmgBoast * C.p.st.boast;
         if (o.power) s += C.turn <= 2 ? 14 : 6;
       }
+      if (d.type === 'attack' && paysOut(C)) s *= 1.8;
       s /= Math.max(d.cost, 0.6);
       if (s > bs) { bs = s; best = i; }
     });
@@ -185,8 +241,8 @@ function botTurn(C) {
   enemyTurn(C);
 }
 const RANK = { rare: 3, uncommon: 2, common: 1 };
-function botRun(seed) {
-  const run = newRun(seed), hpLost = { fight: [], elite: [], boss: [] };
+function botRun(seed, hero = 'moko') {
+  const run = newRun(seed, { hero }), hpLost = { fight: [], elite: [], boss: [] }, basic = HEROES[hero].deck[0];
   for (let step = 0; step < 100; step++) {
     const pref = n => ({ chest: 0, boss: 0, rest: run.hp < run.maxHp * 0.6 ? 0 : 4, elite: run.hp > run.maxHp * 0.7 ? 1 : 6, fight: 2, event: 2, shop: run.gold >= 120 ? 1 : 5 }[n.type]);
     const n = choices(run).reduce((a, b) => (pref(b) < pref(a) ? b : a));
@@ -200,32 +256,32 @@ function botRun(seed) {
       takeCard(run, [...rw.cards].sort((a, b) => RANK[CARDS[b].rarity] - RANK[CARDS[a].rarity])[0]);
       if (type === 'boss') return { won: true, floor: run.floor, hp: run.hp, hpLost, score: run.score };
     } else if (type === 'rest') {
-      if (run.hp < run.maxHp * 0.7) rest(run); else { const i = run.deck.findIndex(c => canUpgrade(c) && c.id !== 'kick' && c.id !== 'sway'); upgradeCard(run, i >= 0 ? i : run.deck.findIndex(canUpgrade)); }
+      if (run.hp < run.maxHp * 0.7) rest(run); else { const i = run.deck.findIndex(c => canUpgrade(c) && CARDS[c.id].rarity !== 'starter'); upgradeCard(run, i >= 0 ? i : run.deck.findIndex(canUpgrade)); }
     } else if (type === 'shop') {
-      buyRemove(run, run.deck.findIndex(c => c.id === 'kick'));
+      buyRemove(run, run.deck.findIndex(c => c.id === basic));
       const i = run.shop.cards.findIndex(c => CARDS[c.id].rarity !== 'common' && c.price <= run.gold);
       if (i >= 0) buyCard(run, i);
     } else if (type === 'event') {
       const res = chooseEvent(run, 0);
-      if (res?.pending === 'remove') removeCard(run, run.deck.findIndex(c => c.id === 'kick'));
+      if (res?.pending === 'remove') removeCard(run, run.deck.findIndex(c => c.id === basic));
       if (res?.pending === 'pickRare') takeCard(run, run.pickRare[0]);
     }
   }
   return { won: false, floor: run.floor, by: 'lost on the map' };
 }
-{
+for (const hero of Object.keys(HEROES)) {
   const N = Number(process.argv[2]) || 400, results = [];
-  for (let s = 0; s < N; s++) results.push(botRun('BOT' + s));
+  for (let s = 0; s < N; s++) results.push(botRun('BOT' + s, hero));
   const wins = results.filter(r => r.won), rate = wins.length / N;
   const deaths = {};
   for (const r of results) if (!r.won) deaths[r.by] = (deaths[r.by] ?? 0) + 1;
   const avg = a => (a.length ? (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) : '-');
   const lost = k => avg(results.flatMap(r => r.hpLost?.[k] ?? []));
-  console.log(`\nBot over ${N} runs: beat the Soucouyant ${(rate * 100).toFixed(0)}%. HP lost per fight ${lost('fight')}, per elite ${lost('elite')}, boss ${lost('boss')}.`);
+  console.log(`\n${HEROES[hero].name} bot over ${N} runs: beat the Soucouyant ${(rate * 100).toFixed(0)}%. HP lost per fight ${lost('fight')}, per elite ${lost('elite')}, boss ${lost('boss')}.`);
   console.log('Deaths by fight:', Object.entries(deaths).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', '));
   console.log('Deaths by floor:', Object.entries(results.filter(r => !r.won).reduce((a, r) => ({ ...a, [r.floor]: (a[r.floor] ?? 0) + 1 }), {})).map(([k, v]) => `${k}:${v}`).join(' '));
   // A plain greedy bot is a weak player. It should beat the act sometimes, not always: a human who plans does better.
-  check('balance: the greedy bot wins between 25% and 65% of runs', rate >= 0.25 && rate <= 0.65, `${(rate * 100).toFixed(0)}%`);
+  check(`balance: the greedy ${HEROES[hero].name} bot wins between 25% and 65% of runs`, rate >= 0.25 && rate <= 0.65, `${(rate * 100).toFixed(0)}%`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall ok');

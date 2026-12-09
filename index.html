@@ -78,9 +78,12 @@
   .chip { display: inline-flex; align-items: center; gap: 1px; padding: 0 .35em 0 .2em; border-radius: .5em; background: #2b2236; color: #fff; font-weight: 800; white-space: nowrap; line-height: 1.3; vertical-align: middle; }
   .chip svg { width: 1.1em; height: 1.1em; flex: none; }
   .chip.k-guard { background: #2a5aa0; } .chip.k-shaken { color: #9ad0ff; } .chip.k-burn { color: #ff9a3a; } .chip.k-might { color: #ff8a8a; }
-  .chip.k-rhythm, .chip.k-beats { background: #c88a10; } .chip.k-fade { background: #6a5a7a; }
+  .chip.k-rhythm, .chip.k-beats { background: #c88a10; } .chip.k-fade { background: #6a5a7a; } .chip.k-boast { background: #a8244a; }
   .card.off { filter: saturate(.35) brightness(.7); }
   .card.sel { transform: translateY(-16px) scale(1.12); z-index: 5; box-shadow: 0 0 0 3px var(--gold), 0 10px 20px #000b; }
+  /* The Midnight Robber's Boast is ready: attacks glow and the hero's Boast badge pulses. */
+  .card.pay:not(.off) { box-shadow: 0 0 0 3px #ff5a7a, 0 0 18px #ff5a7a; } .card.pay.sel { box-shadow: 0 0 0 3px var(--gold), 0 0 22px #ff5a7a; }
+  .unit.pay .st.boast { animation: payready .7s infinite alternate; } @keyframes payready { to { transform: scale(1.2); box-shadow: 0 0 10px #ff5a7a; } }
   .card.big { --cw: clamp(96px, 28vw, 138px); }
   .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 10px; margin: 8px 0 14px; padding-top: 8px; }
 
@@ -93,6 +96,7 @@
   .foes { flex: 1; display: flex; justify-content: space-around; align-items: flex-end; gap: 2px; min-width: 0; }
   .unit { --s: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; padding: 0 2px; min-height: 0; border-radius: 12px; color: var(--text); font-size: 11px; min-width: 0; }
   .unit.hero { --s: 1.2; flex: none; } .unit.elite { --s: 1.2; } .unit.boss { --s: 1.5; }
+  .unit.minion .art { height: calc(var(--art) * var(--s) * 0.5); } /* the Soucouyant's skin lies flat: its intent sits just above it */
   /* You glow warm gold on a gold spot; jumbies glow red on a red-dark spot. */
   .unit .art { width: calc(var(--art) * var(--s)); max-width: 100%; height: calc(var(--art) * var(--s) * 1.2);
     background: radial-gradient(ellipse 46% 7% at 50% 97%, rgb(120 10 30 / .6), transparent); filter: drop-shadow(0 0 5px rgb(255 70 90 / .4)); }
@@ -117,7 +121,7 @@
   .grd svg, .st svg { width: 12px; height: 12px; }
   .sts { display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; min-height: 17px; max-width: 124px; }
   .st { display: flex; align-items: center; gap: 1px; padding: 0 4px 0 2px; border-radius: 6px; background: #000a; font-weight: 800; font-size: 11px; }
-  .st.salted { color: #fff; } .st.shaken { color: #9ad0ff; } .st.burn { color: #ff9a3a; } .st.might { color: #ff7a7a; } .st.pow { color: var(--gold); }
+  .st.salted { color: #fff; } .st.shaken { color: #9ad0ff; } .st.burn { color: #ff9a3a; } .st.might { color: #ff7a7a; } .st.boast { color: #ff9ab0; } .st.pow { color: var(--gold); }
   .intent { display: flex; align-items: center; gap: 4px; min-height: 24px; padding: 1px 6px; border-radius: 11px; background: #000a; border: 1.5px solid #ffffff30; font: 15px/1 "Lilita One", sans-serif; }
   .intent.ghost { visibility: hidden; }
   .intent.you { color: #2a1600; background: linear-gradient(#ffe070, #f0a020); border-color: #fff8; padding: 1px 12px; letter-spacing: .06em; }
@@ -202,6 +206,7 @@
   .fly { position: fixed; margin: 0; z-index: 41; }
   .pop { position: fixed; transform: translate(-50%, -50%); font: 26px "Lilita One", sans-serif; color: #fff; text-shadow: 0 2px 0 #000, 0 0 8px #000; animation: pop .95s ease-out both; white-space: nowrap; }
   .pop.dmg { color: #ffe066; } .pop.big { font-size: 36px; } .pop.hurt { color: #ff5a5a; font-size: 30px; } .pop.blk { color: #8ac0ff; font-size: 18px; }
+  .pop.gold { color: var(--gold); } .pop.heal { color: #7dff9a; font-size: 22px; } .pop.boast { color: #ff9ab0; }
   .pop.st { font: 800 14px Nunito, sans-serif; } .pop.burn { color: #ff9a3a; } .pop.shaken { color: #9ad0ff; } .pop.might { color: #ff8080; }
   @keyframes pop { 0% { transform: translate(-50%, -30%) scale(.5); opacity: 0; } 14% { transform: translate(-50%, -70%) scale(1.25); opacity: 1; } 100% { transform: translate(-50%, -190%) scale(1); opacity: 0; } }
   .banner { position: fixed; transform: translate(-50%, -50%); font: 2.4rem "Lilita One", sans-serif; color: var(--gold); text-shadow: 0 3px 0 #5a2a10, 0 0 18px #ff9a2a; animation: banner 1s ease-out both; white-space: nowrap; }
@@ -257,6 +262,14 @@
   .pg .pic { display: grid; place-items: center; width: 60px; height: 70px; margin: 0; filter: none; }
   .pg.locked { opacity: .55; } .pg.locked .pic { font: 2rem "Lilita One", sans-serif; color: var(--muted); }
   .pic.devil { filter: drop-shadow(0 0 10px #ff3a3a) saturate(1.6); }
+  /* Choose your mas. */
+  #heroList { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+  .heroPick { display: flex; align-items: center; gap: 10px; padding: 10px; text-align: left; min-height: 0; }
+  .heroPick .pic { flex: none; width: 92px; height: 110px; margin: 0; filter: none; }
+  .heroPick .about { display: flex; flex-direction: column; gap: 3px; font-weight: 700; font-size: .9rem; line-height: 1.3; }
+  .heroPick b { font: 1.35rem "Lilita One", sans-serif; color: var(--gold); } .heroPick small { color: var(--muted); font-weight: 800; }
+  .heroPick:disabled { opacity: .5; } .heroPick:disabled .pic { filter: brightness(0) opacity(.6); }
+  .soon { color: var(--muted) !important; font-size: .9rem; margin-top: 14px; }
   .page { text-align: left; } .page .pic { margin: 0 auto 6px; } .page h3 { font: 1.6rem "Lilita One", sans-serif; color: var(--gold); text-align: center; margin: 0; }
   .page .from { text-align: center; color: #9ad0ff !important; font-weight: 800; font-size: .86rem; }
   .page p { color: var(--text) !important; } .page .road { color: var(--muted) !important; }
@@ -353,11 +366,12 @@
     <h2>HOW TO PLAY</h2>
     <ol class="howto">
       <li>Walk the road from dusk to dawn. Pick your path on the map, and beat <b>the Soucouyant</b> at the end.</li>
-      <li>You are the <b>Moko Jumbie</b> on the left, marked <b>YOU</b>. The jumbies are on the right.</li>
+      <li>You are on the left, marked <b>YOU</b>. The jumbies are on the right.</li>
       <li>Each turn you get <b>3 Beats</b> to spend on cards. <b>Drag a card</b> onto a jumbie to play it. Or tap a card to read it, then tap a jumbie (or the card again).</li>
       <li>The bubble over each jumbie shows what it will do on its turn. <b>Guard</b> blocks damage until your next turn.</li>
       <li><b>Rhythm:</b> your 3rd card in a turn, and every card after it, gets that card's Rhythm bonus.</li>
-      <li><b>Salt:</b> Salted jumbies take 50% more damage. The Soucouyant takes double.</li>
+      <li><b>Salt:</b> Salted jumbies take 50% more damage. The Soucouyant takes double, and when she sheds her skin, salt it or tear it up so she can't heal.</li>
+      <li>Beat the Soucouyant to unlock the <b>Midnight Robber</b>. His <b>Boast</b> builds up, and at 5 his next attack pays out: double damage, and every jumbie Shaken.</li>
       <li>After each fight, add a card to your deck (or skip). Rest or practise at <b>Tantie's Porch</b>, shop at <b>the Parlour</b>, and <b>?</b> is a folk tale.</li>
       <li>Your run saves at every step on the map. A fight you leave starts again from its first turn.</li>
       <li>Keyboard: number keys pick a card, Enter plays it, arrow keys aim, E ends your turn.</li>
@@ -389,6 +403,12 @@
     <p id="deckNote"></p>
     <div class="cards" id="deckCards"></div>
     <button class="primary" data-action="closeDeck">Close</button>
+  </section>
+
+  <section class="screen wide" id="heroes" hidden>
+    <h2>CHOOSE YOUR MAS</h2>
+    <div id="heroList"></div>
+    <button data-action="back">Back</button>
   </section>
 
   <section class="screen wide" id="book" hidden>
