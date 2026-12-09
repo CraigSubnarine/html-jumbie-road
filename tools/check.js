@@ -95,7 +95,7 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   C.p.beats = 0; hand(C, ['kick']); check("can't play without Beats", !canPlay(C, 0));
   const texts = Object.keys(CARDS).flatMap(id => [cardText({ id, up: false }), cardText({ id, up: true })]);
   check('every card reads properly', texts.every(t => t && !/undefined|NaN/.test(t)), texts.find(t => !t || /undefined|NaN/.test(t)));
-  const same = Object.keys(CARDS).filter(id => CARDS[id].up && cardText({ id, up: false }) === cardText({ id, up: true }) && cardDef({ id, up: true }).cost === CARDS[id].cost);
+  const same = Object.keys(CARDS).filter(id => CARDS[id].up && cardText({ id, up: false }) === cardText({ id, up: true }) && cardDef({ id, up: true }).cost === CARDS[id].cost && cardDef({ id, up: true }).hpCost === CARDS[id].hpCost);
   check('every upgrade changes something', !same.length, same.join(', '));
   check('cards that aim say so', needsTarget({ id: 'kick' }) && !needsTarget({ id: 'sway' }) && !needsTarget({ id: 'ribbons' }));
   const F = fightWith(['douen', 'douen']); hand(F, ['ribbons']); F.p.beats = 1; playCard(F, 0);
@@ -248,6 +248,72 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check('every charm says what it does', texts.every(Boolean));
 }
 
+// --- The Jab Jab ---
+{
+  const J = HEROES.jab, run = newRun('jab', { hero: 'jab' });
+  check('the Jab Jab starts with his own deck, the Tarred Whip and 80 HP', run.deck.length === 10 && run.charms[0] === 'tarWhip' && run.hp === 80 && run.deck.every(c => CARDS[c.id]));
+  const offered = ['common', 'uncommon', 'rare'].flatMap(r => run.bags[r].all);
+  check("the Jab Jab is offered his cards and shared ones, never the others'", offered.every(id => mine(CARDS[id], 'jab')) && offered.includes('bullwhip') && !offered.includes('stomp') && !offered.includes('cashIn'));
+  check("the Jab Jab doesn't meet himself at the bridge, the others do", !run.bags.events.all.includes('jab') && newRun('m').bags.events.all.includes('jab'));
+  check('he unlocks when a Chapter 2 boss is beaten', [J.unlock].flat().every(k => k.endsWith('Beaten') && ACTS[1].bosses.includes(k.replace('Beaten', ''))));
+
+  const W = fightWith(['lagahoo'], J.deck, 'jab'), w = W.enemies[0], P = W.p;
+  w.hp = w.maxHp = 500; w.st.salted = 0; hand(W, ['crack', 'crack', 'crack']); P.beats = 3;
+  const dealt = () => { const h = w.hp; playCard(W, 0, 0); return h - w.hp; };
+  check('a whip shows how many times it will hit', cardText(W.hand[0], W) === 'Deal 3' + String.fromCharCode(10) + 'Whip');
+  const d1 = dealt();
+  check('crack: the second whip in a turn shows two hits', cardText(W.hand[0], W).startsWith('Deal 3 ' + String.fromCharCode(215) + '2'));
+  const d2 = dealt(), d3 = dealt();
+  check('crack: each whip hits once more for every whip before it (3, then 3x2, then 3x3)', d1 === 3 && d2 === 6 && d3 === 9, `${d1} ${d2} ${d3}`);
+  enemyTurn(W);
+  check('the cracks start again each turn', W.cracks === 0);
+
+  const D = fightWith(['douen'], J.deck, 'jab'), e = D.enemies[0];
+  e.hp = e.maxHp = 500; hand(D, ['payDevil', 'payDevil']); D.p.beats = 0; D.p.guard = 20; const hp0 = D.p.hp;
+  playCard(D, 0, 0);
+  check('Pay the Devil costs HP, not Beats, and Guard does not soak it', D.p.hp === hp0 - 3 && D.p.guard === 20 && e.maxHp - e.hp === 9);
+  D.p.hp = 3;
+  check("you can't pay your last HP", !canPlay(D, 0));
+  D.p.hp = 4;
+  check('...but with HP to spare you can', canPlay(D, 0));
+
+  const T = fightWith(['douen'], J.deck, 'jab'), t = T.enemies[0]; T.run.charms = ['tarWhip'];
+  t.hp = t.maxHp = 500; hand(T, ['payDevil', 'payDevil']); T.p.hp = 60;
+  playCard(T, 0, 0); const first = 500 - t.hp; playCard(T, 0, 0);
+  check("the Tarred Whip: your first attack of the fight hits twice, the next one doesn't", first === 18 && 500 - t.hp === 27, `${first} ${500 - t.hp}`);
+  const K = fightWith(['calf'], J.deck, 'jab'), k = K.enemies[0]; K.run.charms = ['tarWhip'];
+  k.hp = k.maxHp = 500; k.st.salted = 0; K.attacked = true; hand(K, ['payDevil']);
+  playCard(K, 0, 0);
+  check('the Tarred Whip: a Rolling Calf takes triple damage', 500 - k.hp === 27, `${500 - k.hp}`);
+
+  const O = fightWith(['oleHigue'], J.deck, 'jab'), oh = O.enemies[0];
+  check('a jumbie about to guard shows it', intentOf(O, oh).guard > 0);
+  hand(O, ['tarBall']); O.p.beats = 1; O.p.hp = 999; playCard(O, 0, 0);
+  check('Tar Ball: Tarred 2, and the bubble stops showing Guard', oh.st.tar === 2 && !intentOf(O, oh).guard);
+  enemyTurn(O);
+  check("a Tarred jumbie can't gain Guard, and Tar drops by 1 a turn", oh.guard === 0 && oh.st.tar === 1);
+  const U = fightWith(['oleHigue'], J.deck, 'jab'); U.p.hp = 999; enemyTurn(U);
+  check('without Tar it guards as usual', U.enemies[0].guard === 12);
+
+  const H = fightWith(['douen'], J.deck, 'jab'), hd = H.enemies[0]; H.run.charms = ['helmet', 'pitchTar', 'molassesTin'];
+  hd.hp = hd.maxHp = 500; hand(H, ['payDevil', 'bloodMoney', 'crack']); H.p.beats = 1; H.p.hp = 50;
+  playCard(H, 0, 0); playCard(H, 0, 0);
+  check('the Horned Helmet: paying HP gives Might 1, once a turn', H.p.st.might === 1);
+  playCard(H, 0, 0);
+  check('Pitch Lake Tar: a whip Tars what it hits', hd.st.tar === 1);
+  const hp1 = H.p.hp; hurt(H, hd, 9999);
+  check('the Molasses Tin: a Tarred jumbie dies and you heal 3', H.p.hp === hp1 + 3);
+
+  const B = fightWith(['lagahoo'], J.deck, 'jab'), b = B.enemies[0]; b.hp = b.maxHp = 500;
+  hand(B, ['bargain', 'longWhip', 'crack']); B.p.beats = 4; B.p.hp = 50;
+  playCard(B, 0); playCard(B, 0); const hb = b.hp; b.st.salted = 0; playCard(B, 0, 0);
+  check('The Long Whip: every whip hits once more', hb - b.hp === 6, `${hb - b.hp}`);
+  B.p.hp = 999; enemyTurn(B); const hpB = B.p.hp;
+  check("Devil's Bargain: each turn Beats +1, paid with 2 HP", B.p.beats === 4, `${B.p.beats}`);
+  const M = fightWith(['douen'], J.deck, 'jab'); M.p.hp = 2; M.p.guard = 999; M.p.powers.bargain = 1; enemyTurn(M);
+  check("Devil's Bargain never takes your last HP", M.p.hp === 1 && !M.over);
+}
+
 // --- Events, shop, rest ---
 {
   let ok = true;
@@ -388,7 +454,8 @@ function botTurn(C) {
       let s = 0;
       for (const o of [...d.ops, ...(C.played >= 2 && d.rhythm ? d.rhythm : [])]) {
         const many = o.all ? alive(C).length : 1;
-        if (o.dmg != null) s += Math.min(dmgCalc(C.p, target, o.dmg) * (o.hits ?? 1), o.all ? 99 : target.hp + target.guard) * many;
+        if (o.dmg != null) s += Math.min(dmgCalc(C.p, target, o.dmg) * hitsOf(C, d, o), o.all ? 99 : target.hp + target.guard) * many;
+        if (o.tar) s += o.tar + 6 * (o.all ? alive(C) : [target]).filter(e => intentOf(C, e)?.guard).length; // worth it before a jumbie guards
         if (o.dmgGuard) s += C.p.guard;
         if (o.guard) s += Math.min(o.guard, Math.max(0, incoming - C.p.guard)) * 1.3;
         if (o.salted) s += 3 * o.salted * many;
@@ -403,7 +470,7 @@ function botTurn(C) {
         if (o.power) s += C.turn <= 2 ? 14 : 6;
       }
       if (d.type === 'attack' && paysOut(C)) s *= 1.8;
-      s /= Math.max(d.cost, 0.6);
+      s = s / Math.max(d.cost, 0.6) - (d.hpCost ?? 0) * (C.p.hp < C.p.maxHp * 0.4 ? 4 : 1.5); // HP is dear when it's low
       if (s > bs) { bs = s; best = i; }
     });
     if (best < 0) break;

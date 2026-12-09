@@ -274,19 +274,19 @@ function gameOver(won) {
 // ---------- Drawing ----------
 const ROOM = { fight: 'Jumbies', elite: 'Strong jumbie', event: 'Folk tale', chest: 'Treasure' };
 const roomName = k => (k === 'boss' ? `The ${ENEMIES[bossOf(run)].name}` : actOf(run)[k]?.name ?? ROOM[k]); // rest and shop change with the chapter
-const stName = k => STATUS_NAME[k] ?? k[0].toUpperCase() + k.slice(1); // Salted, Shaken, Burn, Might, Boast
-const STS = [['salted', 'salt'], ['shaken', 'debuff'], ['burn', 'fire'], ['might', 'buff'], ['boast', 'shout']];
+const stName = k => STATUS_NAME[k] ?? k[0].toUpperCase() + k.slice(1); // Salted, Shaken, Burn, Tarred, Might, Boast
+const STS = [['salted', 'salt'], ['shaken', 'debuff'], ['burn', 'fire'], ['tar', 'tar'], ['might', 'buff'], ['boast', 'shout']];
 const pic = k => PIC[k] ?? ICON[k] ?? ''; // the big game-icons.net picture (js/icons.js), else our line icon
 
 function cardHtml(c, o = {}) {
   const d = cardDef(c), rarity = CARDS[c.id].rarity;
   return `<button class="card ${d.type} ${rarity} ${c.up ? 'up' : ''} ${o.off ? 'off' : ''} ${o.sel ? 'sel' : ''} ${o.cls ?? ''}" ${o.attr ?? ''} aria-label="${d.name}">`
-    + `${d.cost != null ? `<span class="cost">${d.cost}</span>` : ''}<span class="gem"></span><span class="nm">${d.name}</span>`
+    + `${d.hpCost ? `<span class="cost hp" title="Costs ${d.hpCost} HP">${d.hpCost}</span>` : d.cost != null ? `<span class="cost">${d.cost}</span>` : ''}<span class="gem"></span><span class="nm">${d.name}</span>`
     + `<span class="ic">${pic(d.icon)}</span><span class="tx"><span>${cardText(c, o.C).split('\n').map(chips).join('<br>')}</span></span></button>`;
 }
 // Keywords show as chips that look like the badges on the fighters, so "Salted 2" on a card matches what the jumbie wears.
-const CHIP_ICON = { Guard: 'guard', Salted: 'salt', Shaken: 'debuff', Burn: 'fire', Might: 'buff', Rhythm: 'note', Beats: 'beats', Boast: 'shout' };
-const chips = text => text.replace(/\b(Guard|Salted|Shaken|Burn|Might|Rhythm|Fade|Beats|Boast)\b( \+?\d+)?/g,
+const CHIP_ICON = { Guard: 'guard', Salted: 'salt', Shaken: 'debuff', Burn: 'fire', Tarred: 'tar', Might: 'buff', Rhythm: 'note', Beats: 'beats', Boast: 'shout', Whip: 'whip' };
+const chips = text => text.replace(/\b(Guard|Salted|Shaken|Burn|Tarred|Might|Rhythm|Fade|Beats|Boast|Whip)\b( \+?\d+)?/g,
   (m, k, n = '') => `<span class="chip k-${k.toLowerCase()}">${ICON[CHIP_ICON[k]] ?? ''}${k}${n}</span>`).replace(/\bALL\b/g, '<b>ALL</b>');
 const kwHtml = text => Object.keys(KEYWORDS).filter(k => new RegExp(`\\b${k}\\b`).test(text)).map(k => `<span class="kw">${chips(k)} ${KEYWORDS[k]}</span>`).join('');
 
@@ -452,7 +452,7 @@ function intentWords(e) {
   const mv = moveOf(e), i = intentOf(C, e), out = [];
   for (const o of mv.ops) {
     if (o.dmg != null) out.push(`Hits you for ${i.dmg}${i.hits > 1 ? ` ×${i.hits}` : ''}`);
-    if (o.guard) out.push(`Guard ${o.guard}`);
+    if (o.guard) out.push(tarred(e) ? "Can't gain Guard: it's Tarred" : `Guard ${o.guard}`);
     if (o.might) out.push(`Might +${o.might}`);
     if (o.heal) out.push(canHeal(C, e) ? `Heal ${Math.round(o.heal * e.scale)}` : "Can't heal: her skin is salted or torn");
     if (o.mend) out.push(`Heals her ${Math.round(o.mend * e.scale)}`);
@@ -463,7 +463,7 @@ function intentWords(e) {
     if (o.pull) out.push(`Pulls ${o.pull} of your cards into the river`);
     if (o.capsize) out.push(`If it hits you, you draw ${o.capsize} fewer next turn`);
     if (o.steal) out.push(`Snatches up to ${o.steal} of your gold`);
-    if (o.ledger) out.push(`Takes up to ${o.ledger} of your gold as Guard`);
+    if (o.ledger) out.push(`Takes up to ${o.ledger} of your gold${tarred(e) ? " (Tarred: it can't turn it into Guard)" : ' as Guard'}`);
     if (o.jinx) out.push(`Bad Luck on ${o.jinx} card${o.jinx > 1 ? 's' : ''} in your next hand`);
     if (o.write) out.push("Writes one of your cards in the Book: it can't be played");
     if (o.flee) out.push(e.stolen ? `Runs off with ${e.stolen} gold` : 'Runs off');
@@ -487,8 +487,9 @@ function unitTip(u) {
 function cardTip() {
   const c = C.hand[sel], d = cardDef(c);
   const why = d.unplayable ? "Can't be played." : C.written.includes(c.id) ? 'Written in the Book: tear the page out first.' : d.cost > C.p.beats ? `Not enough Beats.${c.jinx ? ' Bad Luck: it costs 1 more this turn.' : ''}`
-    : needsTarget(c) && alive(C).length > 1 ? 'Tap a jumbie to play it.' : 'Tap again to play it.';
-  return `<span class="why">${why}</span>${kwHtml(cardText(c, C))}`;
+    : d.hpCost >= C.p.hp ? 'Not enough HP.' : needsTarget(c) && alive(C).length > 1 ? 'Tap a jumbie to play it.' : 'Tap again to play it.';
+  const pay = d.hpCost ? `<span class="why">Pay the Devil: costs ${d.hpCost} HP instead of Beats. You can never pay your last HP.</span>` : '';
+  return `<span class="why">${why}</span>${pay}${kwHtml(cardText(c, C))}`;
 }
 // Creatures grow to fill the field: as big as the field's width (you at 1.2× plus every jumbie) and height allow.
 function fitField() {
@@ -602,6 +603,7 @@ function flushLog() {
     if (L.t === 'play') sfx.pan(L.played - 1);
     else if (L.t === 'rhythm') { banner('Rhythm!'); sfx.rhythm(); }
     else if (L.t === 'payout') { banner('Pay out!'); sfx.rhythm(); buzz(40); }
+    else if (L.t === 'crack') { if (L.n >= 2) banner(L.n >= 3 ? 'CRACK! CRACK! CRACK!' : 'Crack! Crack!'); sfx.rhythm(); buzz(15); }
     else if (L.t === 'rob') { pop(el, `+${L.gold} gold`, 'st gold', k + 1); later(sfx.coin); }
     else if (L.t === 'heal') pop(el, `+${L.n}`, 'heal', k);
     else if (L.t === 'hit') {
@@ -697,6 +699,7 @@ async function play(i, ti, fromRect) {
   await wait(150);
   if (C !== myC) return;
   if (C.played === 1) hint('intent', 'The bubble over each jumbie shows what it will do on its turn. Block it with Guard, or knock it down first.');
+  if (C.cracks === 1 && C.phase === 'player') hint('whip', 'Whip cracked! Your next Whip card this turn hits one more time.');
   if (C.played === 2 && C.phase === 'player') hint('rhythm', "Your next card hits Rhythm! Any card's Rhythm bonus fires when it's your 3rd card (or later) this turn.");
   if (!C.over && C.p.beats === 0 && !C.hand.some((h, k) => canPlay(C, k))) hint('end', 'Out of Beats. Tap End turn.');
   render();

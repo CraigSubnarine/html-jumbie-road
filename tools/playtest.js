@@ -243,7 +243,7 @@ async function phone(browser) {
   await shot('phone-08-over.png');
   await tap('#over [data-action=again]');
   const picks = await page.evaluate(() => [...document.querySelectorAll('#heroes .heroPick:not(:disabled)')].map(b => b.dataset.hero).join());
-  check('phone: Play again lets you choose your hero: the Moko Jumbie or the Midnight Robber', (await visible(page, 'heroes')) && picks === 'moko,robber', picks);
+  check('phone: Play again lets you choose your hero: the Moko Jumbie, the Midnight Robber, or the Jab Jab (Chapter 2 was beaten)', (await visible(page, 'heroes')) && picks === 'moko,robber,jab', picks);
   await shot('phone-09-heroes.png');
   await tap('#heroes [data-hero=robber]');
   const rt = await page.evaluate(() => ({ state: jr.state, hero: jr.run?.hero, who: document.querySelector('#talkIn .nm')?.textContent, side: document.querySelector('#talkIn .talkbox')?.className }));
@@ -265,6 +265,40 @@ async function phone(browser) {
   const powLifted = await page.evaluate(() => !!document.querySelector('#hand .card.sel'));
   check("phone: the Robber's powers show as chips and the fight carries on", pw.chips === 2 && pw.powers === 'drum,king' && powLifted && errors.length === errs0, JSON.stringify({ ...pw, lifted: powLifted, errors: errors.slice(errs0) }));
   await shot('phone-09-robber-powers.png');
+
+  // The Jab Jab: whips crack harder each one in a turn, and Pay the Devil costs HP instead of Beats.
+  await tap('#pauseBtn');
+  await tap('#pause [data-action=menu]');
+  await tap('#newBtn'); await tap('#newBtn'); // the second tap gives up the Robber's saved run
+  await tap('#heroes [data-hero=jab]');
+  const jt = await page.evaluate(() => ({ state: jr.state, hero: jr.run?.hero }));
+  for (let n = 0; n < 20 && (await page.evaluate(() => jr.state === 'talk')); n++) await tap('#talk');
+  check("phone: the Jab Jab's first run opens with his story, then the map with his deck and Tarred Whip", jt.state === 'talk' && jt.hero === 'jab' && (await view()) === 'map'
+    && (await page.evaluate(() => jr.run.deck[0].id === 'crack' && jr.run.charms[0] === 'tarWhip' && jr.run.hp === 80)), JSON.stringify(jt));
+  await tap('.node.can');
+  await idle();
+  const errs1 = errors.length;
+  await page.evaluate(() => {
+    const C = jr.C;
+    C.draw.push(...C.hand);
+    C.hand = ['crack', 'crack', 'crack', 'payDevil'].map((id, k) => ({ uid: 950 + k, id, up: false }));
+    C.p.beats = 3;
+    for (const e of C.enemies) e.hp = e.maxHp = 300;
+    render();
+  });
+  const jf = await page.evaluate(() => ({ who: document.querySelector('#u-p .who')?.textContent, pips: document.getElementById('rhythm')?.hidden, badge: document.querySelector('#hand .card .cost.hp')?.textContent }));
+  check('phone: the Jab Jab fights as himself, no Rhythm pips, and Pay the Devil shows its HP cost', jf.who === 'Jab Jab' && jf.pips && jf.badge === '3', JSON.stringify(jf));
+  const playFirst = async () => { await tap('#hand [data-hand="0"]'); await tap((await page.evaluate(() => alive(jr.C).length > 1)) ? '#u-0' : '#hand [data-hand="0"]'); await idle(); };
+  await playFirst(); await playFirst();
+  const third = await page.evaluate(() => document.querySelector('#hand [data-hand="0"] .tx')?.textContent);
+  await shot('phone-09-jab-crack.png');
+  await playFirst();
+  const hpBefore = await page.evaluate(() => jr.C.p.hp);
+  await playFirst();
+  const jp = await page.evaluate(() => ({ cracks: jr.C.cracks, beats: jr.C.p.beats, hp: jr.C.p.hp }));
+  check('phone: the third whip in a turn hits three times, and Pay the Devil costs 3 HP and no Beats', /3.*3/.test(third ?? '') && jp.cracks === 3 && jp.beats === 0 && jp.hp === hpBefore - 3 && errors.length === errs1,
+    JSON.stringify({ third, ...jp, hpBefore, errors: errors.slice(errs1) }));
+  await shot('phone-09-jab.png');
 
   // The Folklore Book, from the main menu.
   await tap('#pauseBtn');

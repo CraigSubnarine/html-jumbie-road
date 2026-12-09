@@ -92,6 +92,30 @@ const ART = {
     <path d="M12 34 L11 41 M17 35.5 L16.5 43 M22 36.5 L22 43 M27 37 L27.5 43 M73 37 L72.5 43 M78 36.5 L78 43 M83 35.5 L83.5 43 M88 34 L89 41" stroke="#ffd23a" stroke-width="2" stroke-linecap="round"/>
     ${[[50, 17, 4.2], [24, 31, 3], [76, 31, 3]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" ${O} stroke-width="1.2"/>`
       + `<circle cx="${x - r * 0.38}" cy="${y - r * 0.1}" r="${r * 0.24}" fill="${LINE}"/><circle cx="${x + r * 0.38}" cy="${y - r * 0.1}" r="${r * 0.24}" fill="${LINE}"/>`).join('')}`),
+  // The Jab Jab: skin shining with molasses, a red horned helmet, chains, short pants, and a whip cracking at the jumbies.
+  jab: svg(`
+    ${limb('M36 52 L28 66 L27 77', '#6a3418', 5)}<circle cx="27" cy="79" r="3.3" fill="#6a3418" ${O}/>
+    <g ${O}><rect x="40" y="86" width="8.5" height="24" rx="2" fill="#6a3418"/><rect x="51.5" y="86" width="8.5" height="24" rx="2" fill="#6a3418"/></g>
+    <g ${O}><path d="M37 109 L49 109 L50.5 113 L48 119 L39 119 L36 113 Z" fill="#241a30"/>
+      <path d="M51 109 L63 109 L64.5 113 L62 119 L53 119 L50 113 Z" fill="#241a30"/></g>
+    <path d="M37 46 Q50 42 63 46 L63 80 L37 80 Z" fill="#6a3418" ${O}/>
+    <path d="M42 51 Q40.5 62 42.5 74 M57 50 Q59 56 58.5 62" stroke="#d08a44" stroke-width="2.6" fill="none" stroke-linecap="round" opacity=".85"/>
+    <g ${O}><rect x="35.5" y="76" width="29" height="15" rx="2" fill="#ffd23a"/><rect x="35.5" y="76" width="29" height="4.5" rx="1.5" fill="#e8344a"/></g>
+    ${limb('M39 48 L61 76', '#d0d0e0', 2.4, '3.5 2.5')}${limb('M43 47 Q50 54 57 47', '#d0d0e0', 2.2, '3 2')}
+    ${limb('M62 51 L74 42 L80 31', '#6a3418', 5)}
+    <rect x="77.5" y="15" width="5" height="13" rx="1.5" fill="#7a4a26" ${O}/>
+    ${limb('M80 16 Q84 2 92 4 Q99 6 96 15', '#fff0d0', 1.8)}
+    <path d="M96 15 L97.5 11.5 L98.5 15 L102 16 L98.5 17 L97.5 20.5 L96.5 17 L93 16 Z" fill="#ffd23a" stroke="${LINE}" stroke-width=".8"/>
+    <circle cx="80" cy="29" r="3.4" fill="#6a3418" ${O}/>
+    <circle cx="50" cy="38" r="8.5" fill="#6a3418" ${O}/>
+    <circle cx="46" cy="34.5" r="1.4" fill="#d08a44"/>
+    <circle cx="46.8" cy="38.5" r="1.9" fill="#fff"/><circle cx="53.2" cy="38.5" r="1.9" fill="#fff"/>
+    <circle cx="47.4" cy="38.6" r="1" fill="${LINE}"/><circle cx="53.8" cy="38.6" r="1" fill="${LINE}"/>
+    <path d="M44 42.5 Q50 48.5 56 42.5 Q50 44.5 44 42.5 Z" fill="#e8344a" stroke="${LINE}" stroke-width="1.2" stroke-linejoin="round"/>
+    <ellipse cx="51.5" cy="46.2" rx="2.2" ry="1.8" fill="#ff7a8a" stroke="${LINE}" stroke-width=".9"/>
+    <g ${O}><path d="M42 28 Q30 26 29 12 Q35 21 45 25 Z" fill="#f2e6c8"/><path d="M58 28 Q70 26 71 12 Q65 21 55 25 Z" fill="#f2e6c8"/>
+      <path d="M40 35 Q40 24 50 23 Q60 24 60 35 Z" fill="#e8344a"/></g>
+    <rect x="40" y="31.5" width="20" height="3.5" rx="1" fill="#ffd23a"/>`),
   // The Soucouyant's skin, shed and lying on the road: an empty face at one end.
   skin: svg(`
     <path d="M8 112 Q10 97 26 98 Q36 90 50 95 Q64 88 76 97 Q92 96 93 110 Q82 119 62 114 Q48 120 33 115 Q18 120 8 112 Z" fill="#b07a50" ${O}/>
@@ -493,6 +517,7 @@ const ICON = {
   fire: g('<path d="M12 21 Q5 20 6 13 Q7 9 10 7 Q10 11 12 11 Q11 6 14 3 Q15 8 18 10 Q20 14 18 18 Q16 21 12 21 Z"/>'),
   drum: g('<ellipse cx="12" cy="8" rx="8" ry="3"/><path d="M4 8 L4 16 Q12 21 20 16 L20 8"/>'),
   whip: g('<path d="M4 20 L8 16 Q18 14 20 4"/>'),
+  tar: g('<path d="M12 3 Q18 11 18 15 A6 6 0 0 1 6 15 Q6 11 12 3 Z"/>'),
   spirit: g('<path d="M12 3 L14 9 L20 9 L15 13 L17 20 L12 16 L7 20 L9 13 L4 9 L10 9 Z"/>'),
   note: g('<path d="M9 18 L9 5 L19 3 L19 16"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/>'),
   heart: g('<path d="M12 20 Q3 13 4 8 Q6 3 12 7 Q18 3 20 8 Q21 13 12 20 Z"/>'),

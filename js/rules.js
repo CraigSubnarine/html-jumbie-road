@@ -150,7 +150,7 @@ function prepareFight(run, kind) {
   }
   run.fight = { kind, enemies, n: run.fightsTonight++ };
 }
-const ST = () => ({ salted: 0, shaken: 0, burn: 0, might: 0, boast: 0 });
+const ST = () => ({ salted: 0, shaken: 0, burn: 0, might: 0, boast: 0, tar: 0 });
 const alive = C => C.enemies.filter(e => !e.dead);
 const bosses = C => alive(C).filter(e => !ENEMIES[e.key].minion); // the ones you have to beat
 const phaseDef = e => (e.phase === 2 ? ENEMIES[e.key].phase2 : ENEMIES[e.key]);
@@ -163,6 +163,11 @@ const canHeal = (C, e) => !ENEMIES[e.key].boss || !C.enemies.some(m => ENEMIES[m
 // The Midnight Robber's Boast pays out on the next attack once it reaches 5 (less with his charm or power).
 const payAt = C => (C.p.powers.king ? 3 : hasCharm(C.run, 'skullBrim') ? 4 : 5);
 const paysOut = C => C.p.st.boast >= payAt(C);
+// How many times a card's damage lands right now. The Jab Jab's whips hit once more for every whip already cracked this
+// turn (and once more again per Long Whip), and his Tarred Whip doubles the first attack of each fight.
+const hitsOf = (C, d, o) => ((o.hits ?? 1) + (d.whip ? C.cracks + (C.p.powers.lash ?? 0) : 0))
+  * (d.type === 'attack' && !C.attacked && hasCharm(C.run, 'tarWhip') ? 2 : 1);
+const tarred = e => e.st.tar > 0; // a Tarred jumbie can't gain Guard
 function makeEnemy(C, key, i, scale) {
   const d = ENEMIES[key], hp = Math.round(ri(C.r, d.hp[0], d.hp[1]) * scale);
   return { i, key, name: d.name, art: d.art, hp, maxHp: hp, guard: 0, st: ST(), scale, saltX2: !!d.saltX2, phase: 1, step: 0, hist: [], intent: null, dead: false };
@@ -174,6 +179,7 @@ function startFight(run) {
   const C = {
     run, kind: f.kind, r, ai: rng(s + '/ai'), turn: 0, played: 0, phase: 'player', over: null, log: [], hpStart: run.hp, loot: 0, x2: false,
     lost: 0, written: [], pageDmg: 0, // gold the jumbies hold, cards in the Bookman's Book, damage to him this turn
+    cracks: 0, attacked: false, // whips cracked this turn, and whether you've attacked yet this fight (the Jab Jab)
     p: { isPlayer: true, hp: run.hp, maxHp: run.maxHp, guard: 0, beats: 0, st: ST(), powers: {} },
     enemies: [], hand: [], discard: [], faded: [],
   };
@@ -218,7 +224,7 @@ function intentOf(C, e) {
   const mv = moveOf(e), info = { name: mv.name, count: !!e.counting };
   for (const o of mv.ops) {
     if (o.dmg != null) { info.dmg = dmgCalc(e, C.p, Math.round(o.dmg * e.scale)); info.hits = o.hits ?? 1; }
-    if (o.guard) info.guard = o.guard;
+    if (o.guard && !tarred(e)) info.guard = o.guard;
     if (o.might) info.buff = true;
     if ((o.heal && canHeal(C, e)) || o.mend) info.heal = true;
     if (o.burnBoss) info.burnBoss = true;
@@ -282,6 +288,7 @@ function afterHp(C, u) {
   if (u.held?.length) { C.log.push({ t: 'release', e: u.i, n: u.held.length }); for (const c of u.held.splice(0)) (C.hand.length < 10 ? C.hand : C.discard).push(c); }
   if (u.stolen) { C.lost -= u.stolen; C.log.push({ t: 'rob', e: u.i, gold: u.stolen }); u.stolen = 0; } // its gold comes back
   if (hasCharm(C.run, 'coffinShoes')) addStatus(C, C.p, 'boast', 1);
+  if (tarred(u) && hasCharm(C.run, 'molassesTin')) healMe(C, 3);
   checkWin(C);
 }
 // The fight is won once every jumbie you have to beat is gone; its minions go with it.
@@ -311,7 +318,7 @@ function tickBurn(C, u) {
 }
 // Statuses count down at the end of the round they matter in: Shaken on you after your turn, Salted on you after the
 // jumbies' turn (so the damage in an intent bubble is what lands), and both on jumbies after their turn.
-const tickDown = (u, keys = ['salted', 'shaken']) => { for (const k of keys) if (u.st[k] > 0) u.st[k]--; };
+const tickDown = (u, keys = ['salted', 'shaken', 'tar']) => { for (const k of keys) if (u.st[k] > 0) u.st[k]--; };
 
 function drawCards(C, n) {
   for (let k = 0; k < n && C.hand.length < 10; k++) {
@@ -337,11 +344,14 @@ function startTurn(C) {
   if (P.powers.spirit) P.st.might += P.powers.spirit;
   if (P.powers.blessing) P.guard += P.powers.blessing;
   if (P.powers.drum) addStatus(C, P, 'boast', P.powers.drum);
+  C.cracks = 0;
+  C.paid = false;
+  if (P.powers.bargain) { P.beats += P.powers.bargain; payHp(C, Math.min(2 * P.powers.bargain, P.hp - 1)); } // never your last HP
   drawCards(C, heroOf(C.run).draw - (P.short ?? 0));
   P.short = 0;
   C.pageDmg = 0;
   for (let k = 0; k < (P.jinx ?? 0); k++) {
-    const can = C.hand.filter(c => cardDef(c).cost != null && !c.jinx);
+    const can = C.hand.filter(c => cardDef(c).cost != null && !c.jinx && !cardDef(c).hpCost);
     if (can.length) pick(C.ai, can).jinx = 1;
   }
   P.jinx = 0;
@@ -349,12 +359,12 @@ function startTurn(C) {
 
 // ---------- Cards ----------
 const allOps = d => [...d.ops, ...(d.rhythm ?? [])];
-const needsTarget = c => allOps(cardDef(c)).some(o => ((o.dmg != null || o.salted || o.shaken || o.burn || o.count) && !o.all && !o.random) || o.dmgGuard || o.dmgBoast);
+const needsTarget = c => allOps(cardDef(c)).some(o => ((o.dmg != null || o.salted || o.shaken || o.burn || o.tar || o.count) && !o.all && !o.random) || o.dmgGuard || o.dmgBoast);
 function canPlay(C, i) {
   const c = C.hand[i];
   if (!c || C.over || C.phase !== 'player') return false;
   const d = cardDef(c);
-  return !d.unplayable && d.cost <= C.p.beats && !C.written.includes(c.id);
+  return !d.unplayable && d.cost <= C.p.beats && !(d.hpCost >= C.p.hp) && !C.written.includes(c.id); // never pay your last HP
 }
 function playCard(C, i, ti) {
   if (!canPlay(C, i)) return false;
@@ -362,6 +372,7 @@ function playCard(C, i, ti) {
   let target = C.enemies[ti];
   if (!target || target.dead) target = alive(C)[0];
   C.p.beats -= d.cost;
+  if (d.hpCost) payHp(C, d.hpCost);
   delete c.jinx;
   C.hand.splice(i, 1);
   C.played++;
@@ -370,9 +381,11 @@ function playCard(C, i, ti) {
   const pay = d.type === 'attack' && paysOut(C), spent = C.p.st.boast; // a payout spends the Boast you had, not what this card adds
   if (pay) C.log.push({ t: 'payout' });
   C.x2 = pay;
-  playerOps(C, d.ops, target);
-  if (d.rhythm && C.played >= 3 && !C.over) { C.log.push({ t: 'rhythm' }); playerOps(C, d.rhythm, target); }
+  playerOps(C, d.ops, target, d);
+  if (d.rhythm && C.played >= 3 && !C.over) { C.log.push({ t: 'rhythm' }); playerOps(C, d.rhythm, target, d); }
   C.x2 = false;
+  if (d.whip) { C.cracks++; C.log.push({ t: 'crack', n: C.cracks }); }
+  if (d.type === 'attack') C.attacked = true;
   if (pay) {
     C.p.st.boast -= spent;
     for (const e of alive(C)) addStatus(C, e, 'shaken', 1);
@@ -392,20 +405,31 @@ function turncoat(C, e) {
   for (const t of alive(C)) if (t !== e) hurt(C, t, Math.round(ENEMIES[e.key].turncoat * e.scale));
   if (!e.dead) { e.hp = 0; afterHp(C, e); }
 }
-function playerOps(C, ops, target) {
+// Pay the Devil: the Jab Jab's strongest cards cost HP (never blocked by Guard).
+function payHp(C, n) {
+  if (n <= 0) return;
+  loseHp(C, C.p, n, 'pay');
+  if (hasCharm(C.run, 'helmet') && !C.paid) addStatus(C, C.p, 'might', 1); // once a turn
+  if (C.p.powers.molassie) addStatus(C, C.p, 'might', C.p.powers.molassie);
+  C.paid = true;
+}
+function healMe(C, n) { n = Math.min(n, C.p.maxHp - C.p.hp); if (n > 0) { C.p.hp += n; C.log.push({ t: 'heal', e: 'p', n }); } }
+function playerOps(C, ops, target, d = null) {
   const P = C.p;
   for (const o of ops) {
     if (C.over) return;
     if (o.dmg != null || o.dmgGuard || o.dmgBoast) {
       const base = o.dmgGuard ? P.guard : o.dmgBoast ? o.dmgBoast * P.st.boast : o.dmg, rob = heroOf(C.run).rob;
-      for (let h = 0; h < (o.hits ?? 1) && !C.over; h++) {
+      for (let h = 0; h < (d ? hitsOf(C, d, o) : o.hits ?? 1) && !C.over; h++) {
         const ts = o.all ? alive(C) : o.random ? [pick(C.r, alive(C))] : [target.dead ? null : target];
         for (const t of ts) {
           if (!t || t.dead) continue;
-          hurt(C, t, dmgCalc(P, t, base) * (C.x2 ? 2 : 1));
+          const calf = t.key === 'calf' && hasCharm(C.run, 'tarWhip') ? 3 : 1; // a tarred whip terrifies a Rolling Calf
+          hurt(C, t, dmgCalc(P, t, base) * (C.x2 ? 2 : 1) * calf);
           if (t.dead && rob) { C.loot += rob; C.log.push({ t: 'rob', e: t.i, gold: rob }); } // the Robber's killing blows rob gold
         }
       }
+      if (d?.whip && hasCharm(C.run, 'pitchTar')) for (const t of o.all ? alive(C) : [target]) if (!t.dead) addStatus(C, t, 'tar', 1);
     }
     if (o.guard) P.guard += o.guard;
     if (o.heal) P.hp = Math.min(P.maxHp, P.hp + o.heal);
@@ -413,7 +437,7 @@ function playerOps(C, ops, target) {
     if (o.beats) P.beats += o.beats;
     if (o.might) P.st.might += o.might;
     if (o.boast) addStatus(C, P, 'boast', o.boast);
-    for (const k of ['salted', 'shaken', 'burn']) if (o[k]) for (const t of o.all ? alive(C) : [target]) if (!t.dead) addStatus(C, t, k, o[k]);
+    for (const k of ['salted', 'shaken', 'burn', 'tar']) if (o[k]) for (const t of o.all ? alive(C) : [target]) if (!t.dead) addStatus(C, t, k, o[k]);
     if (o.power) P.powers[o.power[0]] = (P.powers[o.power[0]] ?? 0) + o.power[1];
     if (o.count && !target.dead) { target.counting = true; C.log.push({ t: 'count', e: target.i }); addStatus(C, target, 'might', 2); }
   }
@@ -432,7 +456,7 @@ function enemyOps(C, e, ops) {
       if (o.grab) (e.held ??= []).push(c); else C.faded.push(c);
       C.log.push({ t: o.grab ? 'grab' : 'pull', e: e.i, card: c.id });
     }
-    if (o.guard) e.guard += o.guard;
+    if (o.guard && !tarred(e)) e.guard += o.guard;
     if (o.might) e.st.might += o.might;
     if (o.heal && canHeal(C, e)) heal(C, e, Math.round(o.heal * e.scale));
     if (o.mend) for (const b of bosses(C)) if (canHeal(C, b)) heal(C, b, Math.round(o.mend * e.scale));
@@ -440,7 +464,7 @@ function enemyOps(C, e, ops) {
     for (const k of ['salted', 'shaken', 'burn']) if (o[k]) addStatus(C, P, k, o[k]);
     if (o.addCard) for (let n = 0; n < o.addCard[1]; n++) C.draw.splice(ri(C.r, 0, C.draw.length), 0, { uid: 1000 + C.turn * 10 + n, id: o.addCard[0], up: false });
     if (o.steal) takeGold(C, e, o.steal);
-    if (o.ledger) e.guard += takeGold(C, e, o.ledger);
+    if (o.ledger) { const g = takeGold(C, e, o.ledger); if (!tarred(e)) e.guard += g; }
     if (o.jinx) { P.jinx = (P.jinx ?? 0) + o.jinx; C.log.push({ t: 'jinx', e: e.i, n: o.jinx }); }
     if (o.write) { // the Bookman writes one of your cards (all its copies) into the Book
       const ids = [...new Set([...C.draw, ...C.discard, ...C.hand].map(c => c.id))].filter(id => CARDS[id].cost != null && !CARDS[id].unplayable && !C.written.includes(id));
@@ -622,7 +646,7 @@ function nextNight(run) {
 // ---------- Card text (built from the ops, so upgrades and Might always read right) ----------
 // Short on purpose: a verb and a number, one effect per line (joined with \n), keywords as "Keyword N" so the UI can
 // show them as coloured chips ("Deal 7", "Salted 2 to ALL", "Rhythm: Draw 1").
-const STATUS_NAME = { salted: 'Salted', shaken: 'Shaken', burn: 'Burn' };
+const STATUS_NAME = { salted: 'Salted', shaken: 'Shaken', burn: 'Burn', tar: 'Tarred' };
 function opText(o, C, x = 1) {
   const n = v => (C ? dmgCalc(C.p, null, v) * x : v), to = o.all ? ' to ALL' : o.random ? ' to a random jumbie' : '';
   if (o.dmgGuard) return 'Deal damage equal to your Guard';
@@ -638,12 +662,14 @@ function opText(o, C, x = 1) {
   for (const k of Object.keys(STATUS_NAME)) if (o[k]) return `${STATUS_NAME[k]} ${o[k]}${to}`;
   return '';
 }
-// In a fight, an attack that will pay out shows its doubled damage.
+// In a fight, an attack that will pay out shows its doubled damage, and a whip shows how many times it will hit.
 function cardText(c, C) {
   const d = cardDef(c);
   if (d.text) return d.text;
-  const x = C && d.type === 'attack' && paysOut(C) ? 2 : 1, lines = d.ops.map(o => opText(o, C, x));
-  if (d.rhythm) lines.push(`Rhythm: ${d.rhythm.map(o => opText(o, C, x)).join(', ')}`);
+  const x = C && d.type === 'attack' && paysOut(C) ? 2 : 1, live = o => (C && o.dmg != null ? { ...o, hits: hitsOf(C, d, o) } : o);
+  const lines = d.ops.map(o => opText(live(o), C, x));
+  if (d.rhythm) lines.push(`Rhythm: ${d.rhythm.map(o => opText(live(o), C, x)).join(', ')}`);
+  if (d.whip) lines.push('Whip');
   if (d.fade) lines.push('Fade');
   return lines.join('\n');
 }

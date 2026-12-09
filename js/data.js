@@ -13,6 +13,11 @@ const HEROES = {
     unlock: ['soucouyantBeaten', 'horseBeaten'], locked: 'Finish Chapter 1 (beat its boss) to unlock him.',
     blurb: 'Boast, then pay out: at 5, your next attack deals double and Shakes every jumbie. Each killing blow robs 5 gold.',
     ending: 'The Midnight Robber walks home at sunrise, whistle blowing, pockets full. By next Carnival the story of this night is twice as long.' },
+  jab: { name: 'Jab Jab', role: 'The Whip', art: 'jab', hp: 80, beats: 3, draw: 5, charm: 'tarWhip',
+    deck: ['crack', 'crack', 'crack', 'crack', 'molasses', 'molasses', 'molasses', 'molasses', 'payDevil', 'payDevil'],
+    unlock: ['massaBeaten', 'luscaBeaten'], locked: 'Finish Chapter 2 (beat its boss) to unlock him.',
+    blurb: "Crack the whip: each Whip card hits once more for every whip before it. His best cards cost HP. Tarred jumbies can't guard.",
+    ending: 'The Jab Jab cracks his whip once at sunrise, and the whole road hears it. This year, the devils paid him.' },
 };
 
 // Card ops (run in order by rules.js `runOps`):
@@ -24,8 +29,10 @@ const HEROES = {
 //   dmgBoast: n                  deal n for each Boast you have
 //   power: [key, n]              a lasting effect for this fight (POWERS below)
 //   count                        the target skips its next move to count rice (Ole Higue's fight)
+//   tar                          Tarred on the target (or `all`): it can't gain Guard
 // `rhythm` ops run too when this is the 3rd (or later) card you play this turn. `up` overrides fields when upgraded.
-// `hero`: only that hero is offered it (no `hero`: everyone).
+// `hero`: only that hero is offered it (no `hero`: everyone). `whip`: hits once more per whip already played this turn.
+// `hpCost`: costs that much HP on top of its Beats (the Jab Jab's Pay the Devil cards cost 0 Beats).
 const CARDS = {
   // Starter
   kick:    { name: 'Stilt Kick', rarity: 'starter', type: 'attack', cost: 1, icon: 'kick', ops: [{ dmg: 6 }], up: { ops: [{ dmg: 9 }] } },
@@ -45,7 +52,7 @@ const CARDS = {
   shakeDown: { name: 'Shake Down', hero: 'moko', rarity: 'common', type: 'attack', cost: 1, icon: 'kick', ops: [{ dmg: 4, hits: 2 }], up: { ops: [{ dmg: 6, hits: 2 }] } },
   // Uncommon
   panRoll:   { name: 'Pan Roll', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'drum', ops: [{ dmg: 3, hits: 3 }], up: { ops: [{ dmg: 4, hits: 3 }] } },
-  jabWhip:   { name: 'Jab Whip', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'whip', ops: [{ dmg: 7 }, { salted: 1 }, { shaken: 1 }], up: { ops: [{ dmg: 9 }, { salted: 2 }, { shaken: 1 }] } },
+  jabWhip:   { name: 'Jab Whip', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'whip', whip: true, ops: [{ dmg: 7 }, { salted: 1 }, { shaken: 1 }], up: { ops: [{ dmg: 9 }, { salted: 2 }, { shaken: 1 }] } },
   sweep:     { name: 'Stilt Sweep', hero: 'moko', rarity: 'uncommon', type: 'attack', cost: 2, icon: 'sweep', ops: [{ dmg: 10, all: true }], up: { ops: [{ dmg: 14, all: true }] } },
   spirit:    { name: 'Carnival Spirit', rarity: 'uncommon', type: 'power', cost: 2, icon: 'spirit', ops: [{ power: ['spirit', 1] }], up: { cost: 1 } },
   section:   { name: 'Rhythm Section', hero: 'moko', rarity: 'uncommon', type: 'power', cost: 1, icon: 'note', ops: [{ power: ['section', 4] }], up: { ops: [{ power: ['section', 6] }] } },
@@ -81,6 +88,26 @@ const CARDS = {
   dareYou:    { name: 'I Dare You', hero: 'robber', rarity: 'uncommon', type: 'skill', cost: 1, icon: 'skull', ops: [{ shaken: 2 }, { salted: 1 }, { boast: 1 }], up: { ops: [{ shaken: 3 }, { salted: 2 }, { boast: 1 }] } },
   kingRoad:   { name: 'King of the Road', hero: 'robber', rarity: 'rare', type: 'power', cost: 2, icon: 'crown', ops: [{ power: ['king', 1] }], up: { cost: 1 } },
   lastWord:   { name: 'The Last Word', hero: 'robber', rarity: 'rare', type: 'attack', cost: 3, icon: 'bolt', fade: true, ops: [{ dmg: 28 }], up: { ops: [{ dmg: 36 }] } },
+  // The Jab Jab. Whips crack harder each one in a turn; Pay the Devil cards cost HP; Tar stops a jumbie guarding.
+  crack:      { name: 'Whip Crack', hero: 'jab', rarity: 'starter', type: 'attack', cost: 1, icon: 'whip', whip: true, ops: [{ dmg: 3 }], up: { ops: [{ dmg: 4 }] } },
+  molasses:   { name: 'Molasses Skin', hero: 'jab', rarity: 'starter', type: 'skill', cost: 1, icon: 'molasses', ops: [{ guard: 5 }], up: { ops: [{ guard: 8 }] } },
+  payDevil:   { name: 'Pay the Devil', hero: 'jab', rarity: 'starter', type: 'attack', cost: 0, hpCost: 3, icon: 'devil', ops: [{ dmg: 9 }], up: { ops: [{ dmg: 13 }] } },
+  doubleCrack:{ name: 'Double Crack', hero: 'jab', rarity: 'common', type: 'attack', cost: 1, icon: 'lash', whip: true, ops: [{ dmg: 3, hits: 2 }], up: { ops: [{ dmg: 4, hits: 2 }] } },
+  flick:      { name: 'Flick', hero: 'jab', rarity: 'common', type: 'attack', cost: 0, icon: 'whip', whip: true, ops: [{ dmg: 2 }], up: { ops: [{ dmg: 3 }] } },
+  tarBall:    { name: 'Tar Ball', hero: 'jab', rarity: 'common', type: 'attack', cost: 1, icon: 'tar', ops: [{ dmg: 6 }, { tar: 2 }], up: { ops: [{ dmg: 8 }, { tar: 3 }] } },
+  rattle:     { name: 'Rattle the Chains', hero: 'jab', rarity: 'common', type: 'skill', cost: 1, icon: 'chains', ops: [{ guard: 6 }, { shaken: 1 }], up: { ops: [{ guard: 8 }, { shaken: 2 }] } },
+  bloodMoney: { name: 'Blood Money', hero: 'jab', rarity: 'common', type: 'attack', cost: 0, hpCost: 2, icon: 'blood', ops: [{ dmg: 7 }], up: { ops: [{ dmg: 10 }] } },
+  pitchOil:   { name: 'Pitch Oil', hero: 'jab', rarity: 'common', type: 'skill', cost: 1, icon: 'drop', ops: [{ guard: 7 }, { tar: 1, all: true }], up: { ops: [{ guard: 9 }, { tar: 2, all: true }] } },
+  jabChant:   { name: 'Jab Jab!', hero: 'jab', rarity: 'common', type: 'skill', cost: 0, hpCost: 2, icon: 'imp', ops: [{ draw: 2 }], up: { ops: [{ draw: 3 }] } },
+  bullwhip:   { name: 'Bullwhip', hero: 'jab', rarity: 'uncommon', type: 'attack', cost: 2, icon: 'whip', whip: true, ops: [{ dmg: 7 }], up: { ops: [{ dmg: 9 }] } },
+  whipRound:  { name: 'Whip Round', hero: 'jab', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'lash', whip: true, ops: [{ dmg: 3, all: true }], up: { ops: [{ dmg: 4, all: true }] } },
+  snapBack:   { name: 'Snap Back', hero: 'jab', rarity: 'uncommon', type: 'attack', cost: 1, icon: 'whip', whip: true, ops: [{ dmg: 3 }, { guard: 4 }], up: { ops: [{ dmg: 4 }, { guard: 6 }] } },
+  payMe:      { name: 'Pay Me!', hero: 'jab', rarity: 'uncommon', type: 'skill', cost: 0, hpCost: 3, icon: 'devil', ops: [{ beats: 1 }, { draw: 1 }], up: { hpCost: 2 } },
+  tarPit:     { name: 'Tar Pit', hero: 'jab', rarity: 'uncommon', type: 'skill', cost: 1, icon: 'tarPot', ops: [{ tar: 2, all: true }, { shaken: 1, all: true }], up: { ops: [{ tar: 3, all: true }, { shaken: 2, all: true }] } },
+  bargain:    { name: "Devil's Bargain", hero: 'jab', rarity: 'uncommon', type: 'power', cost: 1, icon: 'devil', ops: [{ power: ['bargain', 1] }], up: { cost: 0 } },
+  inFull:     { name: 'Pay in Full', hero: 'jab', rarity: 'rare', type: 'attack', cost: 0, hpCost: 8, icon: 'blood', ops: [{ dmg: 30 }], up: { ops: [{ dmg: 40 }] } },
+  longWhip:   { name: 'The Long Whip', hero: 'jab', rarity: 'rare', type: 'power', cost: 2, icon: 'lash', ops: [{ power: ['lash', 1] }], up: { cost: 1 } },
+  molassie:   { name: 'Jab Molassie', hero: 'jab', rarity: 'rare', type: 'power', cost: 1, icon: 'molasses', ops: [{ power: ['molassie', 1] }], up: { cost: 0 } },
   ledger:     { name: "The Devil's Ledger", hero: 'robber', rarity: 'rare', type: 'skill', cost: 1, icon: 'quill', fade: true, ops: [{ boast: 5 }], up: { cost: 0 } },
   // Not offered as rewards: added by enemies and events.
   lured:     { name: 'Lured', rarity: 'status', type: 'curse', cost: null, icon: 'eye', unplayable: true, fadeAtEnd: true, text: 'Unplayable\nGone at the end of your turn' },
@@ -99,6 +126,9 @@ const POWERS = {
   fireDance: { icon: 'fire', name: 'Fire Dance', text: () => 'Burn never goes down' },
   drum:      { icon: 'drum', name: 'Thunder Is My Drum', text: n => `Each turn: Boast +${n}` },
   king:      { icon: 'crown', name: 'King of the Road', text: () => 'Boast pays out at 3' },
+  lash:      { icon: 'lash', name: 'The Long Whip', text: n => `Whips hit ${n} more time${n > 1 ? 's' : ''}` },
+  bargain:   { icon: 'devil', name: "Devil's Bargain", text: n => `Each turn: Beats +${n}, pay ${2 * n} HP` },
+  molassie:  { icon: 'molasses', name: 'Jab Molassie', text: n => `Each time you pay HP: Might +${n}` },
 };
 
 // What each keyword means, shown when you lift a card that uses it.
@@ -112,6 +142,8 @@ const KEYWORDS = {
   Fade: 'Gone for the rest of the fight once played.',
   Beats: 'Your energy. 3 each turn to play cards.',
   Boast: 'Big talk. At 5, your next attack pays out: double damage, and every jumbie gets Shaken 1.',
+  Whip: 'Hits 1 more time for every whip you already played this turn.',
+  Tarred: "Can't gain Guard. Drops by 1 each turn.",
 };
 
 // Charms (relics). Effects live in rules.js, keyed by these names. `hero`: only that hero finds it.
@@ -132,6 +164,10 @@ const CHARMS = {
   coffinShoes: { name: 'Coffin Shoes', hero: 'robber', icon: 'coffin', text: 'A jumbie dies: Boast +1' },
   skullBrim:{ name: 'Skull Brim', hero: 'robber', icon: 'skull', text: 'Boast pays out at 4' },
   purse:    { name: "Robber's Purse", hero: 'robber', icon: 'money', text: 'Each payout: +5 gold' },
+  tarWhip:  { name: 'Tarred Whip', hero: 'jab', icon: 'whip', text: 'Your first attack each fight hits twice. Rolling Calves take triple damage.' },
+  pitchTar: { name: 'Pitch Lake Tar', hero: 'jab', icon: 'tar', text: 'Whips: Tarred 1 to what they hit' },
+  helmet:   { name: 'Horned Helmet', hero: 'jab', icon: 'helmet', text: 'Pay HP: Might +1 (once a turn)' },
+  molassesTin: { name: 'Molasses Tin', hero: 'jab', icon: 'molasses', text: 'A Tarred jumbie dies: Heal 3' },
   feather:  { name: 'Chickcharney Feather', icon: 'feather', text: 'Rare cards turn up more often' },
 };
 
@@ -160,7 +196,7 @@ const ENEMIES = {
     moves: { pelt: { name: 'Pelt Stones', ops: [{ dmg: 4, hits: 3 }] }, bottle: { name: 'Back in the Bottle', ops: [{ guard: 10 }, { might: 2 }] } } },
   calf: { name: 'Rolling Calf', art: 'calf', hp: [48, 52], first: 'eyes', cycle: ['charge', 'charge', 'eyes'],
     moves: { charge: { name: 'Charge', ops: [{ dmg: 13 }] }, eyes: { name: 'Fiery Eyes', ops: [{ burn: 4 }, { guard: 8 }] } } },
-  lagahoo: { name: 'Lagahoo', art: 'lagahoo', hp: [88, 94], elite: true, first: 'shift', cycle: ['lash', 'coffin', 'lash', 'shift'], taunts: ['Chain and coffin, stilt-man!'],
+  lagahoo: { name: 'Lagahoo', art: 'lagahoo', hp: [88, 94], elite: true, first: 'shift', cycle: ['lash', 'coffin', 'lash', 'shift'], taunts: ['Chain and coffin!'],
     moves: { shift: { name: 'Shape-shift', ops: [{ might: 3 }] }, lash: { name: 'Chain Lash', ops: [{ dmg: 12 }] }, coffin: { name: 'Drag the Coffin', ops: [{ dmg: 8 }, { guard: 12 }] } } },
   diablesse: { name: 'La Diablesse', art: 'diablesse', hp: [86, 90], elite: true, first: 'beckon', weights: { hoof: 0.4, dance: 0.4, beckon: 0.2 }, taunts: ['Come walk with me, handsome...'],
     moves: { beckon: { name: 'Beckon', ops: [{ addCard: ['lured', 2] }, { might: 1 }] }, hoof: { name: 'Hoof Kick', ops: [{ dmg: 16 }] }, dance: { name: 'Swirling Dance', ops: [{ dmg: 6, hits: 2 }] } } },
@@ -339,8 +375,16 @@ const EVENTS = {
       { label: 'Boast back', note: 'Even odds: get Robber Talk, or lose 6 HP', out: { gamble: [0.5, { addCard: 'robberTalk' }, { hp: -6 }] } },
       { label: 'Drop a coin in his money box', note: '-20 gold. Upgrade a random card', need: { gold: 20 }, out: { gold: -20, upgrade: true } },
     ] },
+  jab: { title: 'The Jab at the Bridge', art: 'jab', npc: 'jab', pages: ['jab'], acts: [1, 2, 3],
+    talk: ['jab', 'Pay the devil! Pay me, or I go pay you.'],
+    text: 'A man shining black with molasses, horns on his helmet, cracks a long whip across the bridge.',
+    options: [
+      { label: 'Pay in gold', note: '-25 gold. He shows you a trick: upgrade a random card', need: { gold: 25 }, out: { gold: -25, upgrade: true } },
+      { label: 'Pay in blood', note: 'Lose 7 HP. He gives you his whip card', out: { hp: -7, addCard: 'jabWhip' } },
+      { label: 'Go round by the river', note: 'The long way: nothing gained', out: {} },
+    ] },
   silkCotton: { title: 'The Silk Cotton Tree', art: 'tree', pages: ['tree', 'devil'],
-    talk: ['tree', 'Come closer, little stilt-man. I could teach you something old... Just tell me your name first.'],
+    talk: ['tree', 'Come closer, little one. I could teach you something old... Just tell me your name first.'],
     text: 'Jumbies whisper from the roots of a giant silk cotton tree. One voice is deeper than the rest.',
     options: [
       { label: 'Listen', note: 'Lose 8 HP. Pick a rare card', out: { hp: -8, rareCard: true } },
@@ -402,6 +446,7 @@ const EVENTS = {
 const PEOPLE = {
   moko: { name: 'Moko Jumbie' },
   robber: { name: 'Midnight Robber' },
+  jab: { name: 'Jab Jab' },
   anansi: { name: 'Anansi' },
   soucouyant: { name: 'Soucouyant' },
   lagahoo: { name: 'Lagahoo' },
@@ -442,11 +487,15 @@ const STORY = {
     ['soucouyant', 'Every drop I take, I sell to the one in the silk cotton tree. Tonight he paying in names!'],
     ['moko', 'Then I bring salt for your skin, and rice for your doorstep.'],
     ['soucouyant', 'Hah! Come, stilt-man. Come let me taste you.'],
+  ], robber: [
+    ['soucouyant', 'Ah smell sweet blood on the road tonight... and a big mouth.'],
+    ['robber', 'Madame, the Midnight Robber has heard of your skin. I shall rob it, and sell it back to you!'],
+    ['soucouyant', 'Hah! Every drop I take go to the one in the silk cotton tree. Come, Robber. Come let me taste you.'],
   ] },
   soucouyantBeaten: { lines: [
     ['soucouyant', 'Aieee! Not the salt! My skin, I must get back in my skin!'],
     ['you', 'She drop something as she fly off. A page torn out of a big book... with every name in the village on it.'],
-    ['anansi', "So the Devil's Book is real. One page saved, Moko. The rest of it still open, somewhere in the night."],
+    ['anansi', "So the Devil's Book is real. One page saved. The rest of it still open, somewhere in the night."],
   ] },
   dawn: {
     lines: [
@@ -454,7 +503,7 @@ const STORY = {
       ['anansi', 'The Book shut, and every name in it fly home. You hear the drums? The band coming down the road.'],
       ['anansi', 'Rest your feet now, or walk the road again tonight?'],
     ],
-    again: [['anansi', "J'ouvert again! You walking this road like you own it, tall man."]],
+    again: [['anansi', "J'ouvert again! You walking this road like you own it."]],
   },
   lagahoo: { lines: [
     ['lagahoo', 'Chain and coffin, stilt-man. I drag the one... and you go fill the other.'],
@@ -613,7 +662,87 @@ const STORY = {
     ['robber', "Last Carnival I boast I would rob the Devil's own ledger. He take me at my word and write MY name in his Book."],
     ['anansi', 'So you have till J\'ouvert to rob it back. Talk loud, Robber. Boast enough, and your words pay out.'],
   ] },
+  jabIntro: { lines: [
+    ['anansi', "Dimanche Gras again, and the Devil's Book still open. Who that cracking a whip in the dark?"],
+    ['jab', 'Is me. Jab Jab. Molasses on my skin, horns on my head, and a whip that talk louder than thunder.'],
+    ['jab', 'That Book have the name of every soul in my village. It take a devil to whip a devil, spider.'],
+    ['anansi', 'Then crack it, Jab. Every whip you crack in a turn hit harder. And when you short of Beats, pay the devil in blood.'],
+  ] },
 };
+
+// The Jab Jab's side of each scene, where the Moko Jumbie would speak. Scenes play once per player, so these show
+// where a Jab Jab run meets a scene first.
+const JAB_LINES = {
+  soucouyant: [
+    ['soucouyant', 'Ah smell sweet blood on the road tonight... and molasses!'],
+    ['jab', 'Old lady, you out of your skin and I out of patience. Pay the devil!'],
+    ['soucouyant', 'Pay? I is the one who collect! Come, sticky man. Come let me taste you.'],
+  ],
+  lagahoo: [
+    ['lagahoo', 'Chain and coffin, devil-man. I drag the one... and you go fill the other.'],
+    ['jab', 'Chain? I wearing chain too, dog. Mine rattle louder.'],
+  ],
+  diablesse: [
+    ['diablesse', 'Such a strong, shining man. Come walk with me a little way, off the road...'],
+    ['jab', 'Madame, I is a devil myself. I know a cow foot when I see one.'],
+  ],
+  horse: [
+    ['boy', 'Hoo-hoo-HOOOO! Look, horse! A devil with a whip!'],
+    ['jab', 'Boy, get off that horse. Pay the devil, or feel the whip!'],
+    ['boy', 'Hoo! Three foot run faster than one whip. Catch us, Jab!'],
+  ],
+  midnight: [
+    ['anansi', "Hear that? The church bell striking twelve, and the Devil's Book still open."],
+    ['anansi', 'The village was the easy part. The road go up through the high woods now, and down to the river.'],
+    ['jab', 'Woods, river, I ent care. Any name in that Book, I whipping it out.'],
+    ['anansi', "Then mind the douens. Whatever you do, don't answer when they call your name."],
+  ],
+  massa: [
+    ['massa', 'Who paddling on MY river this late? Every boat that cross here belong to me.'],
+    ['jab', 'Your river? Pay the devil a toll, hairy man, or I whip the water off your back.'],
+    ['massa', 'The Devil promise me every name that drown tonight. Hold on to your boat, devil!'],
+  ],
+  lusca: [
+    ['lusca', 'Blub... the blue hole deep, and it hungry.'],
+    ['jab', 'Plenty hands, eh? Good. More hands, more places for the whip to land.'],
+    ['lusca', 'Every hand hold a name for the Devil. Give me yours.'],
+  ],
+  saapin: [
+    ['saapin', 'Such a sticky one. Come, look at the snake on my back, darling.'],
+    ['jab', "Snake or lady, the whip don't choose."],
+  ],
+  fairMaid: [
+    ['fairMaid', 'Come closer, sweetness. Help me find my golden comb. The water warm tonight.'],
+    ['jab', "Molasses and river water don't mix, madame. I staying on the bank."],
+  ],
+  twoOclock: [
+    ['anansi', "Two o'clock. Hear that cock crowing? Too early. Even the fowls frighten tonight."],
+    ['anansi', 'The road end at the old Great House. The devil band playing inside, and the Book is there.'],
+    ['jab', 'A devil band playing without me? Then they playing the wrong tune. Lead on.'],
+    ['anansi', 'Mind the imps, they thief anything. And if a duppy fall down in the graveyard, salt it, or it get back up.'],
+  ],
+  bookman: [
+    ['bookman', 'Name? Name, please. Everybody who pass here go in the Book.'],
+    ['jab', 'You have my whole village in there, Bookman. I come to collect. Pay the devil!'],
+    ['bookman', "I am the Devil's own pen, Jab. Now I write you down."],
+  ],
+  dutchman: [
+    ['dutchman', 'Who walking on my estate? Everything here belong to me. The cane, the gold... and you.'],
+    ['jab', 'My people cut your cane for nothing, old man. Tonight the devil come to collect.'],
+    ['dutchman', 'Then pay what you owe, devil. Every coin go in my ledger.'],
+  ],
+  oleHigue: [
+    ['oleHigue', 'Who leave the door open? Ole Higue thirsty tonight...'],
+    ['jab', 'Thirsty for molasses? Come and taste, then. It have a whip in it.'],
+    ['oleHigue', 'Throw your rice, devil. Every grain I count, I come back hotter!'],
+  ],
+  dragon: [
+    ['imp', 'Hold him! Hold the chain! A real Jab come to take our place in the band!'],
+    ['jab', 'Small devils, let go that chain. Only one of us cracking a whip tonight.'],
+    ['imp', 'Hee hee! Kill us, and he get loose!'],
+  ],
+};
+for (const [k, lines] of Object.entries(JAB_LINES)) STORY[k].jab = lines;
 
 // The Folklore Book, narrated by Anansi: a page unlocks when you meet each one. `from` credits the islands, `lore` is
 // the story as it's told, `road` is how it plays here.
@@ -624,6 +753,9 @@ const FOLKLORE = {
   robber: { name: 'Midnight Robber', art: 'robber', from: 'Trinidad and Tobago Carnival',
     lore: 'An outlaw of the old Carnival in a wide hat hung with skulls, a long cape and coffin-shaped shoes. He blocks your way and blasts you with robber talk, thundering boasts of his terrible deeds in the tradition of the West African griots, until you pay him a coin to let you pass.',
     road: 'Boast, then pay out: double damage, and every jumbie Shaken. Every killing blow robs gold.' },
+  jab: { name: 'Jab Jab', art: 'jab', from: 'Grenada, Tobago and Trinidad Carnival',
+    lore: "Jab comes from the French diable, devil. The Jab Jab is Carnival's devil mas: bodies shining black with oil or molasses (the Jab Molassie, the molasses devil), horned helmets, chains, and long whips that crack like gunshots. Many read it as a mas born of emancipation, mocking the old masters. An old custom says you pay the devil a coin to pass.",
+    road: 'Crack the whip: each whip hits once more for every whip before it that turn. His strongest cards cost HP, and a Tarred jumbie cannot guard.' },
   anansi: { name: 'Anansi', art: 'anansi', from: 'The Akan stories of Ghana, Jamaica, and across the Caribbean',
     lore: 'The spider trickster, called Anancy in Jamaica. In the old tale he won all the stories in the world from Nyame, the Sky God, so every story is an Anansi story. This book too.',
     road: 'His bargains always cost you something.' },

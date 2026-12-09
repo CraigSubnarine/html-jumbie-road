@@ -19,6 +19,9 @@ const PICK = {
   feather: 'feather-necklace',
   // Chapter 3
   rice: 'bowl-of-rice',
+  // The Jab Jab
+  lash: 'whiplash', tar: 'goo-spurt', tarPot: 'cauldron', molasses: 'honey-jar', devil: 'devil-mask', blood: 'bleeding-heart',
+  chains: 'crossed-chains', imp: 'imp-laugh', helmet: 'horned-helm', drop: 'droplets',
 };
 
 const authors = new Set(), out = {};
