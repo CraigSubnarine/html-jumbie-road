@@ -38,7 +38,7 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
 {
   let bad = [];
   for (let s = 0; s < 300; s++) {
-    const R = ACTS[s % ACTS.length].floors, m = genMap(rng('map' + s), R), N = m.nodes, boss = N[N.length - 1];
+    const R = ACTS[s % 3].floors, m = genMap(rng('map' + s), R), N = m.nodes, boss = N[N.length - 1];
     const reach = new Set(N.filter(n => n.row === 0).map(n => n.id));
     for (const n of [...N].sort((a, b) => a.row - b.row)) if (reach.has(n.id)) n.next.forEach(id => reach.add(id));
     const edges = N.flatMap(n => n.next.map(id => [n, N[id]]));
@@ -479,6 +479,115 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check('beat him and every coin he took comes back', U.over === 'win' && U.lost === 0);
 }
 
+// --- The three gifts and Chapter 4: the silk cotton tree ---
+{
+  const gifted = run => { for (const k of GIFTS) gainCharm(run, k); return run; };
+  check('the gifts are never in a chest, a shop or an elite drop', GIFTS.every(k => CHARMS[k].gift && !newRun('G').bags.charms.all.includes(k)));
+  const run = newRun('CH4'); nextAct(run); nextAct(run);
+  check('without the three gifts, Chapter 3 is the last chapter', run.act === 3 && lastAct(run));
+  gifted(run);
+  check('with all three, Chapter 3 is not the last', !lastAct(run));
+  nextAct(run);
+  const N = run.map.nodes;
+  check("Chapter 4 is the silk cotton tree: one straight road (rum and rice, the Phantome, the band, the Devil)", run.act === 4 && lastAct(run) && run.boss === 'devil'
+    && N.map(n => n.type).join() === 'event,elite,rest,boss' && N.every((n, k) => String(n.next) === String(k < 3 ? [k + 1] : [])), N.map(n => n.type).join());
+  check("Chapter 4's only folk tale is rum and rice at the roots", String(run.bags.events.all) === 'rumRice', String(run.bags.events.all));
+  check('the band gathers: resting in Chapter 4 heals to full', restHeal(run) === run.maxHp);
+  run.gold = 100; enterNode(run, 0);
+  chooseEvent(run, 0);
+  check('rum and rice: 40 gold, and the Devil\'s roots fight at half HP', run.gold === 60 && run.weakRoots);
+  enterNode(run, 1);
+  check("Chapter 4's elite is the Phantome guarding the Lagahoo", String(run.fight.enemies) === 'phantome,wolf');
+  run.fight = null; run.pos = 2; enterNode(run, 3);
+  check('the Devil comes with three roots', String(run.fight.enemies) === 'devil,root,root,root');
+  const D = startFight(run);
+  check('with rum and rice poured, each root has half its HP', D.enemies.slice(1).every(r => r.hp === 8 && r.maxHp === 8));
+  nextNight(run);
+  check('a new night forgets the rum, but keeps the gifts', !run.weakRoots && run.act === 1 && hasGifts(run));
+
+  // Papa Bois' Leaf: Chapter 2's treasure, if you calm the sick hog instead of opening the box.
+  const toChest = r => { const ch = r.map.nodes.find(n => n.type === 'chest'); r.pos = r.map.nodes.find(n => n.next.includes(ch.id)).id; return enterNode(r, ch.id); };
+  const r2 = newRun('LEAF'); toChest(r2);
+  check("Chapter 1's treasure is a plain treasure", r2.chest && !r2.event);
+  nextAct(r2); r2.chest = null; toChest(r2);
+  check("Chapter 2's treasure: Papa Bois' sick hog lies by it", r2.event === 'hog' && !r2.chest);
+  const had = r2.charms.length; chooseEvent(r2, 0);
+  check("calm the hog: Papa Bois' Leaf instead of the treasure", hasCharm(r2, 'leafGift') && r2.charms.length === had + 1, r2.charms.join());
+  const r3 = newRun('LEAF2'); nextAct(r3); toChest(r3); chooseEvent(r3, 1);
+  check('open the box: a charm, no Leaf', !hasCharm(r3, 'leafGift') && r3.charms.length === 2);
+  const r4 = gifted(newRun('LEAF3')); nextAct(r4); toChest(r4);
+  check('with the Leaf already, the treasure is plain again', r4.chest && !r4.event);
+
+  // Mama D'Glo's Comb: Chapter 2's first elite is the Fair Maid; beat her, then give the comb back or sell it.
+  const r5 = newRun('COMB'); nextAct(r5);
+  prepareFight(r5, 'elite'); const first = String(r5.fight.enemies); prepareFight(r5, 'elite');
+  check("Chapter 2's first elite is always the Fair Maid (then the Saapin)", first === 'fairMaid' && String(r5.fight.enemies) === 'saapin,cobra', `${first} / ${r5.fight.enemies}`);
+  const M = fightWith(['fairMaid']); M.run.gold = 0;
+  fightWon(M);
+  check("beat the Fair Maid: her comb, to give back or sell", M.run.event === 'goldComb');
+  chooseEvent(M.run, 1);
+  check('sell it: +150 gold, no gift', M.run.gold >= 150 && !hasCharm(M.run, 'comb'));
+  const M2 = fightWith(['fairMaid']); fightWon(M2); chooseEvent(M2.run, 0);
+  check("give it back: Mama D'Glo's Comb", hasCharm(M2.run, 'comb'));
+  const M3 = fightWith(['fairMaid']); M3.run.charms = ['comb']; fightWon(M3);
+  check('with the comb already, no second offer', !M3.run.event);
+
+  // Sara's Salt: a Chapter 3 rest stop, instead of resting.
+  const r6 = newRun('SARA'); r6.hp = 10;
+  check("Sara's grave isn't in Chapters 1 and 2", !graveHere(r6) && !visitGrave(r6));
+  nextAct(r6); nextAct(r6); r6.hp = 10;
+  check("visit Sara's grave at a Chapter 3 rest stop: Sara's Salt, and no rest", graveHere(r6) && visitGrave(r6) && hasCharm(r6, 'saraSalt') && r6.hp === 10);
+  check('only once', !graveHere(r6) && !visitGrave(r6));
+
+  // What the gifts do in a fight.
+  const fightGifted = (keys, charms) => { const r = newRun('GF'); r.charms = charms; r.fight = { kind: 'fight', enemies: keys, n: 0 }; return startFight(r); };
+  const S = fightGifted(['bacoo'], ['saraSalt']), S0 = fightGifted(['bacoo'], []);
+  S.enemies[0].st.salted = 1; S0.enemies[0].st.salted = 1;
+  check("Sara's Salt: Salted jumbies take 75% more (10 -> 17, not 15)", dmgCalc(S.p, S.enemies[0], 10) === 17 && dmgCalc(S0.p, S0.enemies[0], 10) === 15);
+  const sou = fightGifted(['soucouyant'], ['saraSalt']); sou.enemies[0].st.salted = 1;
+  check('the Soucouyant still takes double', dmgCalc(sou.p, sou.enemies[0], 10) === 20);
+  const K = fightGifted(['bacoo'], ['comb']);
+  K.discard.push(...K.draw.splice(0), ...K.hand.splice(0)); drawCards(K, 1);
+  check("Mama D'Glo's Comb: draw 1 more when your deck is shuffled", K.hand.length === 2);
+  const L = fightGifted(['bacoo'], ['leafGift']); L.run.hp = L.p.hp = 30; L.enemies[0].hp = 0; afterHp(L, L.enemies[0]); fightWon(L);
+  check("Papa Bois' Leaf: heal 4 after each fight", L.run.hp === 34);
+
+  // The Devil: roots that call in debts (Might) and grow back, and the J'ouvert clock.
+  const V = fightWith(['devil', 'root', 'root', 'root']), dv = V.enemies[0], roots = V.enemies.slice(1);
+  V.p.hp = 999;
+  check('the roots open by calling in debts', roots.every(r => r.intent === 'debt'));
+  hurt(V, roots[0], 99);
+  enemyTurn(V);
+  check('each standing root calls a debt: the Devil gets Might 2 (one root was cut)', dv.st.might === 2 && V.log.filter(l => l.t === 'debt').every(l => ENEMIES.root.debtors.includes(l.who)), String(dv.st.might));
+  dv.intent = 'regrow'; V.log = [];
+  enemyTurn(V);
+  check('the Devil grows the cut root back, full HP, and it waits a turn', !roots[0].dead && roots[0].hp === 16 && V.log.some(l => l.t === 'regrow') && !V.log.some(l => l.t === 'act' && l.e === roots[0].i) && roots[0].intent === 'debt');
+  hurt(V, dv, 400);
+  check('beat the Devil and his roots die with him', V.over === 'win' && roots.every(r => r.dead));
+  const J = fightWith(['devil', 'root', 'root', 'root']);
+  check("the Devil's fight has the J'ouvert clock (turn 7)", J.clock === 7 && !jouvert(J));
+  J.turn = 6; J.log = []; startTurn(J);
+  check("turn 7: J'ouvert! 1 more Beat", jouvert(J) && J.p.beats === heroOf(J.run).beats + 1 && J.log.some(l => l.t === 'jouvert'));
+  const rid = Object.keys(CARDS).find(k => CARDS[k].rhythm && CARDS[k].cost <= 1 && mine(CARDS[k], 'moko'));
+  hand(J, [rid]); J.log = []; playCard(J, 0, 1);
+  check("after J'ouvert even your first card counts as Rhythm", J.log.some(l => l.t === 'rhythm'), rid);
+  check('no clock in other fights', !fightWith(['bookman']).clock);
+
+  // The Phantome shields the Lagahoo until you break his leg.
+  const P = fightWith(['phantome', 'wolf']), [ph, wolf] = P.enemies;
+  P.p.hp = 999;
+  enemyTurn(P);
+  check('the Phantome stands over the Lagahoo: Guard 14 on him', wolf.guard === 14 && ph.guard === 10, `${wolf.guard} ${ph.guard}`);
+  hurt(P, ph, ph.hp - Math.floor(ph.maxHp / 2) + ph.guard);
+  check('break his leg (half HP): he kneels', ph.phase === 2);
+  const n0 = P.log.length; enemyTurn(P); enemyTurn(P);
+  check('kneeling, he shields no one', !P.log.slice(n0).some(l => l.t === 'shield'));
+  const T = fightWith(['phantome', 'wolf']); T.p.hp = 999; T.enemies[1].st.tar = 2; enemyTurn(T);
+  check("a Tarred Lagahoo can't be shielded", T.enemies[1].guard === 0);
+  check('every Chapter 4 scene, page and speaker exists', ['fourOclock', 'sara', 'phantome', 'devil', 'devilBeaten', 'trueDawn'].every(k => STORY[k])
+    && ['robber', 'jab', 'stick'].every(h => STORY.devil[h]) && FOLKLORE.sara && FOLKLORE.phantome && ['devil', 'root', 'phantome', 'sara'].every(k => ART[k]));
+}
+
 // --- Content: every art, Folklore page and speaker that content names exists ---
 {
   const arts = [...Object.values(ENEMIES).flatMap(d => [d.art, d.phase2?.art]), ...Object.values(EVENTS).map(e => e.art), ...Object.values(FOLKLORE).map(f => f.art)].filter(Boolean);
@@ -548,19 +657,21 @@ function botRun(seed, hero = 'moko') {
       hpLost[type].push(hp0 - C.p.hp);
       const rw = fightWon(C);
       takeCard(run, [...rw.cards].sort((a, b) => RANK[CARDS[b].rarity] - RANK[CARDS[a].rarity])[0]);
-      if (type === 'boss' && ++cleared && lastAct(run)) return { won: true, cleared, faced, hp: run.hp, hpLost, score: run.score };
+      if (type === 'boss' && ++cleared && lastAct(run)) return { won: true, cleared, faced, act: run.act, hp: run.hp, hpLost, score: run.score };
       if (type === 'boss') nextAct(run);
     } else if (type === 'rest') {
-      if (run.hp < run.maxHp * 0.7) rest(run); else { const i = run.deck.findIndex(c => canUpgrade(c) && CARDS[c.id].rarity !== 'starter'); upgradeCard(run, i >= 0 ? i : run.deck.findIndex(canUpgrade)); }
+      if (graveHere(run) && run.hp >= run.maxHp * 0.5) visitGrave(run); // it goes after the three gifts
+      else if (run.hp < run.maxHp * 0.7) rest(run); else { const i = run.deck.findIndex(c => canUpgrade(c) && CARDS[c.id].rarity !== 'starter'); upgradeCard(run, i >= 0 ? i : run.deck.findIndex(canUpgrade)); }
     } else if (type === 'shop') {
       buyRemove(run, run.deck.findIndex(c => c.id === basic));
       const i = run.shop.cards.findIndex(c => CARDS[c.id].rarity !== 'common' && c.price <= run.gold);
       if (i >= 0) buyCard(run, i);
     } else if (type === 'event') {
-      const res = chooseEvent(run, 0);
+      const res = chooseEvent(run, 0) ?? chooseEvent(run, 1);
       if (res?.pending === 'remove') removeCard(run, run.deck.findIndex(c => c.id === basic));
       if (res?.pending === 'pickRare') takeCard(run, run.pickRare[0]);
     }
+    if (run.event) chooseEvent(run, 0); // the gift: calm Papa Bois' hog, give the Fair Maid's comb back
   }
   return { won: false, cleared, floor: run.floor, by: 'lost on the map' };
 }
@@ -586,6 +697,11 @@ for (const hero of Object.keys(HEROES)) {
   check(`balance: the greedy ${HEROES[hero].name} bot finishes Chapter 1 in 25% to 65% of runs`, rate1 >= 0.25 && rate1 <= 0.65, `${(rate1 * 100).toFixed(0)}%`);
   check(`balance: and Chapter 2 in 40% to 80% of the runs that get there`, rate2 / rate1 >= 0.4 && rate2 / rate1 <= 0.8, pc(rate2 / rate1));
   check(`balance: and Chapter 3 in 40% to 80% of the runs that get there`, rate / rate2 >= 0.4 && rate / rate2 <= 0.8, pc(rate / rate2));
+  // Chapter 4: the bot goes after the three gifts. The Devil should be the hardest fight of the night.
+  const got4 = results.filter(r => r.act === 4).length, won4 = results.filter(r => r.cleared >= 4).length;
+  console.log(`Chapter 4: ${got4} runs carried the three gifts there (${pc(got4 / Math.max(1, reached(3) * N))} of Chapter 3 wins), ${won4} beat the Devil (${pc(won4 / Math.max(1, got4))}).`);
+  // Only about 20 runs in 400 get there, so the band is wider than the others (it catches a Devil nobody beats, or everybody).
+  if (got4 >= 15) check('balance: and Chapter 4 in 25% to 75% of the runs that get there', won4 / got4 >= 0.25 && won4 / got4 <= 0.75, pc(won4 / got4));
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall ok');

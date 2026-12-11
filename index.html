@@ -42,6 +42,9 @@
   /* Chapter 3: the Great House and its graveyard, under a reddish devil-band sky. */
   #sky .house, #sky.act3 .village { display: none; } #sky.act3 .house { display: inline; }
   #sky.act3 { background: radial-gradient(circle at 80% 12%, #ffe8d0 0 26px, rgb(255 220 190 / .3) 28px, transparent 120px), linear-gradient(#1a1030, #3a1c44 50%, #5a2848 78%, #6a3448); }
+  /* Chapter 4: four o'clock, the great silk cotton tree against the first light. */
+  #sky .tree, #sky.act4 .village { display: none; } #sky.act4 .tree { display: inline; }
+  #sky.act4 { background: radial-gradient(circle at 18% 14%, #f2f0e0 0 18px, rgb(240 240 220 / .22) 20px, transparent 90px), linear-gradient(#141238, #2a2050 45%, #6a3a5a 72%, #c86a4a 90%, #e8a050); }
   #sky .river { fill: #2c4a86; } #sky .ripple { fill: none; stroke: #b8d4ff; stroke-width: 1.4; stroke-linecap: round; opacity: .55; }
 
   /* The game: HUD, charms, then the stage (map, fight or a room). */
@@ -226,7 +229,7 @@
   .pop.gold { color: var(--gold); } .pop.heal { color: #7dff9a; font-size: 22px; } .pop.boast { color: #ff9ab0; }
   .pop.st { font: 800 14px Nunito, sans-serif; } .pop.burn { color: #ff9a3a; } .pop.shaken { color: #9ad0ff; } .pop.might { color: #ff8080; }
   @keyframes pop { 0% { transform: translate(-50%, -30%) scale(.5); opacity: 0; } 14% { transform: translate(-50%, -70%) scale(1.25); opacity: 1; } 100% { transform: translate(-50%, -190%) scale(1); opacity: 0; } }
-  .banner { position: fixed; transform: translate(-50%, -50%); font: 2.4rem "Lilita One", sans-serif; color: var(--gold); text-shadow: 0 3px 0 #5a2a10, 0 0 18px #ff9a2a; animation: banner 1s ease-out both; white-space: nowrap; }
+  .banner { position: fixed; transform: translate(-50%, -50%); font: 2.4rem "Lilita One", sans-serif; color: var(--gold); text-shadow: 0 3px 0 #5a2a10, 0 0 18px #ff9a2a; animation: banner 1s ease-out both; width: max-content; max-width: 92vw; text-align: center; line-height: 1.05; }
   @keyframes banner { 0% { transform: translate(-50%, -50%) scale(.4); opacity: 0; } 18% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(-50%, -80%) scale(1); opacity: 0; } }
   .speech { position: fixed; transform: translate(-50%, -100%); max-width: 230px; padding: 8px 12px; border-radius: 14px; background: #fff3e0; color: #2a1020; font-weight: 800; font-size: .88rem; box-shadow: 0 4px 14px #000a; animation: speech 3.4s both; }
   @keyframes speech { 0% { opacity: 0; transform: translate(-50%, -80%); } 8%, 88% { opacity: 1; transform: translate(-50%, -100%); } 100% { opacity: 0; } }
@@ -287,6 +290,8 @@
   .heroPick b { font: 1.35rem "Lilita One", sans-serif; color: var(--gold); } .heroPick small { color: var(--muted); font-weight: 800; }
   .heroPick:disabled { opacity: .5; } .heroPick:disabled .pic { filter: brightness(0) opacity(.6); }
   .soon { color: var(--muted) !important; font-size: .9rem; margin-top: 14px; }
+  ul.gifts { list-style: none; padding: 8px 12px; margin: 6px auto 0; max-width: 420px; background: rgb(20 14 40 / .85); border-radius: 12px; position: relative; text-align: left; font-size: .85rem; color: var(--muted); }
+  ul.gifts li { margin: 4px 0; } ul.gifts li.got { color: #7af2a0; }
   .page { text-align: left; } .page .pic { margin: 0 auto 6px; } .page h3 { font: 1.6rem "Lilita One", sans-serif; color: var(--gold); text-align: center; margin: 0; }
   .page .from { text-align: center; color: #9ad0ff !important; font-weight: 800; font-size: .86rem; }
   .page p { color: var(--text) !important; } .page .road { color: var(--muted) !important; }
@@ -344,6 +349,10 @@
     <path fill="#0a0716" d="M48 74 Q46 52 52 38 L54 38 Q50 54 52 74 Z M53 38 Q42 32 34 38 Q44 34 53 40 Q50 28 42 24 Q52 28 55 38 Q60 26 70 28 Q60 32 56 40 Q66 36 72 42 Q62 38 55 40 Z"/>
     <rect class="win" x="22" y="64" width="5" height="5"/><rect class="win" x="86" y="66" width="6" height="6"/><rect class="win" x="180" y="64" width="5" height="6"/>
     <rect class="win" x="310" y="64" width="6" height="6"/><rect class="win" x="370" y="66" width="4" height="5"/></g>
+    <g class="tree">
+      <path d="M0 100 L0 88 Q90 82 150 86 Q172 88 182 80 L188 44 L212 44 L218 80 Q228 88 250 86 Q310 82 400 88 L400 100 Z"/>
+      <path d="M150 86 Q168 74 184 66 L186 72 Q170 78 160 86 Z M250 86 Q232 74 216 66 L214 72 Q230 78 240 86 Z"/>
+      <path d="M196 48 Q168 40 136 41 Q104 41 84 35 Q116 31 146 33 Q126 24 104 23 Q146 18 174 30 Q182 15 200 11 Q218 15 226 30 Q254 18 296 23 Q274 24 254 33 Q284 31 316 35 Q296 41 264 41 Q232 40 204 48 Z"/></g>
     <g class="woods">
       <path d="M0 84 L0 52 Q8 32 17 50 Q28 29 39 45 Q49 31 59 49 Q69 29 80 58 Q90 34 100 44 Q106 41 113 50 Q119 35 126 45 Q136 41 146 44 Q156 31 167 47 Q178 46 189 44 Q199 46 210 50 Q216 35 222 44 Q232 32 242 48 Q251 32 260 52 Q266 46 273 48 Q283 33 293 45 Q303 46 314 54 Q321 39 329 45 Q339 30 349 53 Q355 34 361 51 Q372 45 383 50 Q391 42 400 53 L400 84 Z"/>
       <path d="M150 84 Q148 40 156 14 L159 14 Q153 42 155 84 Z M157 15 Q140 6 128 14 Q144 10 157 18 Q150 2 138 -2 Q154 2 160 15 Q168 0 184 2 Q168 6 161 18 Q176 12 188 20 Q172 14 160 18 Z"/>

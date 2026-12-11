@@ -208,6 +208,10 @@ const CHARMS = {
   kalindaDrum: { name: 'Kalinda Drum', hero: 'stick', icon: 'drum', text: 'Your counters deal 3 more' },
   gayelleRing: { name: 'Gayelle Ring', hero: 'stick', icon: 'ring', text: 'Each counter: Guard 2' },
   feather:  { name: 'Chickcharney Feather', icon: 'feather', text: 'Rare cards turn up more often' },
+  // The three gifts (`gift`): carry all three past Chapter 3's boss to reach Chapter 4. Never in a chest or a shop.
+  leafGift: { name: "Papa Bois' Leaf", gift: true, icon: 'leafGift', text: 'After each fight: Heal 4. One of the three gifts', where: "calm the sick hog by Chapter 2's treasure" },
+  comb:     { name: "Mama D'Glo's Comb", gift: true, icon: 'comb', text: 'Your deck is shuffled: Draw 1. One of the three gifts', where: 'beat the Fair Maid and give her comb back' },
+  saraSalt: { name: "Sara's Salt", gift: true, icon: 'powder', text: 'Salted jumbies take 75% more damage, not 50%. One of the three gifts', where: "visit Sara's grave at a Chapter 3 rest stop" },
 };
 
 // Enemy moves use the same ops, aimed at you: dmg (+hits), guard, might (for itself), salted / shaken / burn (on you),
@@ -216,14 +220,16 @@ const CHARMS = {
 // capsize: n (if any of this move's damage gets through your Guard, you draw n fewer next turn), steal: n (takes your
 // gold; kill it to get the gold back), flee (it leaves the fight with what it stole), ledger: n (takes your gold as
 // Guard), jinx: n (n random cards in your next hand cost 1 more), write (one of your cards goes in the Book: no copy of
-// it can be played until you deal the enemy `tear` damage in one turn).
+// it can be played until you deal the enemy `tear` damage in one turn), shield: n (each other jumbie gets n Guard), debt: n
+// (each boss gets Might n), regrow: key (its cut minions of that kind grow back).
 // Each enemy either cycles through `cycle` after its `first` move, or picks from `weights` (never the same move three
 // times in a row). Intents show before you act. A move's `ifSalted` is the move it does instead while Salted; `note`
 // (on the move or the enemy) is shown when you tap it. A `minion` doesn't need beating: it dies with its boss, and its
 // `onDie` statuses land on the boss. `with`: minions that start the fight beside it. `page`: its Folklore Book page,
 // if not its own. `turncoat: n`: play a Skill as your first card and it hits each other jumbie for n, then runs off.
 // `rises`: it gets up once more at half health, unless it's Salted when it falls. `gives: [card, n]`: cards it puts in
-// your draw pile when the fight starts.
+// your draw pile when the fight starts. `clock: n`: J'ouvert comes on turn n of its fight (Beats +1 a turn, and every
+// card counts as Rhythm).
 const ENEMIES = {
   douen: { name: 'Douen', art: 'douen', hp: [14, 18], weights: { scratch: 0.65, call: 0.35 },
     moves: { scratch: { name: 'Scratch', ops: [{ dmg: 6 }] }, call: { name: 'Calls Your Name', ops: [{ dmg: 3 }, { shaken: 1 }] } } },
@@ -331,6 +337,30 @@ const ENEMIES = {
       moves: { ledger: { name: 'The Ledger', ops: [{ ledger: 25 }, { guard: 8 }] },
         cane: { name: "Planter's Cane", ops: [{ dmg: 21 }] }, luck: { name: 'Bad Luck', note: 'A jinxed card costs 1 more Beat that turn.', ops: [{ dmg: 10 }, { jinx: 2 }] } } },
     taunts: ['Everything on this estate belong to me. Including you.', 'My gold! Who dig up my gold?'] },
+
+  // Chapter 4: the silk cotton tree. The Phantome stands over the Lagahoo and shields him until you break his leg.
+  phantome: { name: 'Phantome', art: 'phantome', hp: [80, 84], elite: true, first: 'straddle', cycle: ['stomp', 'kick', 'straddle'],
+    note: 'He shields the Lagahoo until you break his leg (half his HP).', taunts: ['Walk between my legs, little one. Go on. Walk.', 'My leg! You break my leg!'],
+    moves: { straddle: { name: 'Stand Over Him', ops: [{ shield: 14 }, { guard: 10 }] }, stomp: { name: 'Stomp', ops: [{ dmg: 13 }, { shield: 8 }] },
+      kick: { name: 'Long Leg Kick', ops: [{ dmg: 6, hits: 2 }, { shield: 8 }] } },
+    phase2: { at: 0.5, name: 'Phantome (Kneeling)', art: 'phantome', banner: 'His leg breaks!', first: 'fist', cycle: ['sweep', 'fist'],
+      moves: { fist: { name: 'Giant Fist', ops: [{ dmg: 15 }] }, sweep: { name: 'Sweep the Road', ops: [{ dmg: 7, hits: 2 }] } } } },
+  wolf: { name: 'Lagahoo', art: 'lagahoo', hp: [90, 94], page: 'lagahoo', first: 'shift', cycle: ['lash', 'coffin', 'lash', 'shift'],
+    taunts: ['Remember me? This time the coffin is yours.'],
+    moves: { shift: { name: 'Shape-shift', ops: [{ might: 2 }] }, lash: { name: 'Chain Lash', ops: [{ dmg: 12 }] }, coffin: { name: 'Drag the Coffin', ops: [{ dmg: 8 }, { guard: 10 }] } } },
+  // The Devil: while his roots stand, the jumbies who owe him pay up (Might). Cut roots grow back. J'ouvert comes on turn 7.
+  devil: { name: 'Devil', art: 'devil', hp: [265, 265], boss: true, clock: 7, with: ['root', 'root', 'root'], first: 'fork', cycle: ['brimstone', 'regrow', 'collect', 'fork'],
+    note: "J'ouvert comes on turn 7: the drums give you 1 more Beat a turn, and every card counts as Rhythm.",
+    moves: { fork: { name: 'Pitchfork', ops: [{ dmg: 7, hits: 2 }] }, brimstone: { name: 'Brimstone', ops: [{ dmg: 10 }, { burn: 2 }] },
+      regrow: { name: 'The Roots Grow Back', ops: [{ regrow: 'root' }, { guard: 12 }] }, collect: { name: 'Collect', ops: [{ dmg: 16 }] } },
+    phase2: { at: 0.5, name: 'Devil (Raging)', art: 'devil', banner: 'The whole tree shakes!', first: 'regrow', cycle: ['collect', 'brimstone', 'regrow'],
+      moves: { collect: { name: 'Collect', ops: [{ dmg: 18 }] }, brimstone: { name: 'Brimstone', ops: [{ dmg: 11 }, { burn: 3 }] },
+        regrow: { name: 'The Roots Grow Back', ops: [{ regrow: 'root' }, { guard: 12 }] } } },
+    taunts: ["Every jumbie on this island owe me. Before J'ouvert, your name go be mine.", 'This tree is MINE! Every root, every soul!'] },
+  root: { name: 'Root', art: 'root', hp: [16, 16], minion: true, page: 'devil', cycle: ['debt', 'grip'],
+    note: 'While a root stands, the jumbies keep paying their debts to the Devil. Cut it, though it grows back.',
+    debtors: ['The Soucouyant', 'The Lagahoo', 'La Diablesse', 'The Massacooraman', 'The Lusca', 'The Saapin', 'Ole Higue', 'The Dutchman'],
+    moves: { debt: { name: 'Call in a Debt', ops: [{ debt: 1 }] }, grip: { name: 'Grip', ops: [{ dmg: 3 }] } } },
 };
 
 // The chapters of a night, walked one after another in the same run. Each has its own map, jumbies, rooms and a pool
@@ -362,14 +392,20 @@ const ACTS = [
     bosses: ['bookman', 'dutchman'],
     rest: { name: 'The Estate Kitchen', text: 'Tantie got here before you. "My great-grandmother cooked in this kitchen," she says, and puts the pot on.' },
     shop: { name: 'The Mas Camp', text: "An old wire-bender builds costumes in the back of the estate yard, and sells what he can't wear. Tap something to buy it." } },
+  // Chapter 4, only with all three gifts (rules.js lastAct): one straight road (`road`) to the silk cotton tree.
+  { name: 'The Silk Cotton Tree', time: "Four o'clock", start: "Four o'clock.", floors: 3, road: ['event', 'elite', 'rest'],
+    arrive: { title: "Four o'clock", text: 'The Book is shut, but the great silk cotton tree still stands, and something inside it is laughing.' }, scene: 'fourOclock',
+    dusk: ['One road left, straight to the great silk cotton tree.', "Four o'clock again, and the tree is waiting."],
+    early: [], normal: [], elites: [['phantome', 'wolf']], bosses: ['devil'],
+    rest: { name: 'The Band Gathers', full: true, text: "The Chantwell's band waits up the road with drums and flags, and Tantie has brought cocoa tea. Nobody goes to the tree alone." } },
 ];
 
 // Folklore encounters (the ? on the map). Outcomes are ops for rules.js `eventOutcome`:
 // gold, hp (lose or heal), maxHp, charm, remove (pick a card to remove), upgrade (a random card), addCard, rareCard
-// (pick 1 of 3 rares), nextFight (statuses on the next fight's enemies), gamble: [chance, win, lose] (with `odds`: a
+// (pick 1 of 3 rares), nextFight (statuses on the next fight's enemies), weakRoots (the Devil's roots fight at half HP), gamble: [chance, win, lose] (with `odds`: a
 // different chance for some heroes).
 // `talk`: [who (PEOPLE), what they say]; `pages`: the Folklore Book pages it unlocks; `acts`: the chapters it turns up
-// in (Chapter 1 if not given).
+// in (Chapter 1 if not given; none for the ones the rules start themselves).
 const EVENTS = {
   papaBois: { title: 'Papa Bois', art: 'papaBois', pages: ['papaBois'],
     talk: ['papaBois', "Who walking through my forest this late? Speak up, and don't stare at my feet."],
@@ -405,6 +441,29 @@ const EVENTS = {
     options: [
       { label: 'Shoe in hand, walk home backwards', note: 'Upgrade a random card', out: { upgrade: true } },
       { label: 'Grab the gold', note: "+75 gold. Add River's Grudge (a curse) to your deck", out: { gold: 75, addCard: 'riverCurse' } },
+    ] },
+  // Two of the three gifts. Chapter 2's treasure, while you don't have Papa Bois' Leaf (rules.js enterNode)...
+  hog: { title: 'The Sick Hog', art: 'papaBois', pages: ['papaBois'], acts: [],
+    talk: ['papaBois', 'Black sap in the river, and now my animals sick. You go help him, or help yourself?'],
+    text: 'A wild hog lies beside a buried box, black sap on its tusks, too sick to stand. An old man with goat hooves watches from the trees. You keep your eyes on his face.',
+    options: [
+      { label: 'Calm the hog', note: "Leave the box. Papa Bois gives you his Leaf, one of the three gifts", out: { charm: 'leafGift' } },
+      { label: 'Open the box', note: 'Get a random charm', out: { charm: 'random' } },
+    ] },
+  // ...and after you beat the Fair Maid, while you don't have Mama D'Glo's Comb (rules.js fightWon).
+  goldComb: { title: 'The Golden Comb', art: 'mamaDlo', pages: ['mamaDlo'], acts: [],
+    talk: ['mamaDlo', 'That comb belong to the river. Give it back to the water, and the river go remember you.'],
+    text: "The Fair Maid's golden comb lies on her rock, heavy and bright. Mama D'Glo rises from the water beside it.",
+    options: [
+      { label: "Give it back to Mama D'Glo", note: "Get Mama D'Glo's Comb, one of the three gifts", out: { charm: 'comb' } },
+      { label: 'Keep it and sell it', note: '+150 gold', out: { gold: 150 } },
+    ] },
+  rumRice: { title: 'Rum and Rice', art: 'tree', pages: ['tree'], acts: [4],
+    talk: ['tree', 'Nobody cut this tree without rum and rice at the roots. Nobody fight what living in it without them, neither.'],
+    text: 'The great silk cotton tree fills the sky ahead. Its roots spread across the road, and something under them is whispering.',
+    options: [
+      { label: 'Pour rum and rice at the roots', note: "-40 gold. The tree's spirits weaken the Devil's roots: half HP", need: { gold: 40 }, out: { gold: -40, weakRoots: true } },
+      { label: 'Sit with the spirits a while', note: 'Heal 12 HP', out: { hp: 12 } },
     ] },
   // The heroes you aren't playing turn up as folk tales (`npc`: never while you play them).
   robber: { title: 'The Midnight Robber', art: 'robber', npc: 'robber', pages: ['robber'], acts: [1, 2, 3],
@@ -513,6 +572,9 @@ const PEOPLE = {
   imp: { name: 'Imp' },
   dameLorraine: { name: 'Dame Lorraine' },
   pierrot: { name: 'Pierrot Grenade' },
+  devil: { name: 'The Devil' },
+  phantome: { name: 'Phantome' },
+  sara: { name: 'Gang Gang Sara' },
 };
 const PORTRAITS = []; // keys of PEOPLE whose assets/portraits/<key>.png exists
 
@@ -703,6 +765,56 @@ const STORY = {
     ['imp', 'Hee hee! Kill us, and he get loose!'],
   ] },
   // The Robber's first run.
+  // Gang Gang Sara's grave, at a Chapter 3 rest stop: the third gift.
+  sara: { lines: [
+    ['you', 'Behind the kitchen stands an old silk cotton tree, and under it a grave, with salt crusted white on the stone.'],
+    ['anansi', 'Gang Gang Sara. The wind carry her here from Africa, long ago. When her husband dead, she climb a silk cotton to fly home.'],
+    ['anansi', 'But she did eat salt, and salt make you too heavy to fly. She never reach.'],
+    ['anansi', 'Take a pinch of her salt. Jumbies fear it. And who know? Maybe tonight somebody help her home.'],
+  ] },
+  // Chapter 4 starts at four o'clock, straight after Chapter 3's boss, only with the three gifts.
+  fourOclock: {
+    lines: [
+      ['anansi', "Four o'clock. The Book shut... but listen. The big silk cotton tree still laughing."],
+      ['anansi', "Papa Bois' leaf, Mama D'Glo's comb, Gang Gang Sara's salt. A hundred years, and nobody bring all three."],
+      ['you', 'Then I going to the tree.'],
+      ['anansi', 'Rum and rice at the roots first. And mind the crossroads: the Phantome standing guard there tonight.'],
+    ],
+    again: [['anansi', "Four o'clock! The tree waiting. Go, go."]],
+  },
+  phantome: { lines: [
+    ['phantome', 'Walk between my legs, little one. Go on. Walk.'],
+    ['you', 'A giant across the crossroads, so tall his head is lost in the dark. And the Lagahoo crouching under him.'],
+    ['lagahoo', 'Remember me? This time the coffin is yours.'],
+    ['you', "Nobody walk between the Phantome's legs. Everybody know that. So I go break one."],
+  ] },
+  devil: { lines: [
+    ['devil', 'So. The stilt-man shut my Book. Brave. Foolish, but brave.'],
+    ['moko', 'You in the wrong tree, Devil. This one belong to the spirits.'],
+    ['devil', "Every jumbie on this island owe me. Watch them pay. Before J'ouvert, your name go be mine."],
+    ['anansi', "Cut the roots, or his debtors keep paying him! And hold on: when the J'ouvert drums come, they come for YOU."],
+  ], robber: [
+    ['devil', 'The Robber. I know you. Plenty talk, and all of it borrowed from me.'],
+    ['robber', 'Borrowed? I am the Robber! I take, I never borrow! And tonight I take this tree!'],
+    ['devil', "Every jumbie on this island owe me. Watch them pay. Before J'ouvert, your name go be mine."],
+    ['anansi', "Cut the roots, or his debtors keep paying him! And hold on: when the J'ouvert drums come, they come for YOU."],
+  ] },
+  devilBeaten: { lines: [
+    ['devil', 'No! This tree is MINE! Every root, every soul in it, MINE!'],
+    ['you', 'The roots let go of the road. The Devil sinks into the dark like smoke into rain, and the old tree lets out a long breath.'],
+    ['anansi', 'Look! The spirits in the roots, going home. Every one of them.'],
+  ] },
+  // The true ending (Chapter 4 beaten): plays instead of `dawn`.
+  trueDawn: {
+    lines: [
+      ['anansi', 'Look up! Up in the branches!'],
+      ['sara', 'Thank you, child. All these years that salt hold me down. Tonight it carry you instead.'],
+      ['you', 'Gang Gang Sara stands at the top of the silk cotton, shakes the last salt from her hands, and flies east into the sunrise.'],
+      ['anansi', "She gone home at last. And hear that? The J'ouvert band coming down the road, in mud and oil."],
+      ['anansi', 'Go on, walk with them. This story yours now... but Anansi keeping a copy.'],
+    ],
+    again: [['anansi', 'The tree free again, and the band coming down the road! You make it look easy.']],
+  },
   robberIntro: { lines: [
     ['anansi', "Dimanche Gras again, and the Devil's Book still open. Who walking the road tonight?"],
     ['robber', 'I am the Robber of the Midnight Road! Thunder is my drum and lightning is my lamp!'],
@@ -795,6 +907,12 @@ const JAB_LINES = {
     ['jab', 'Small devils, let go that chain. Only one of us cracking a whip tonight.'],
     ['imp', 'Hee hee! Kill us, and he get loose!'],
   ],
+  devil: [
+    ['devil', 'A Jab Jab. You dress like my band, boy. You come to join?'],
+    ['jab', 'I dress like your band to mock it. "Pay the devil," they say. Well, tonight the devil paying ME.'],
+    ['devil', "Every jumbie on this island owe me. Watch them pay. Before J'ouvert, your name go be mine."],
+    ['anansi', "Cut the roots, or his debtors keep paying him! And hold on: when the J'ouvert drums come, they come for YOU."],
+  ],
 };
 for (const [k, lines] of Object.entries(JAB_LINES)) STORY[k].jab = lines;
 // The Stickfighter's side of each scene, the same way.
@@ -866,6 +984,12 @@ const STICK_LINES = {
     ['imp', 'Hold him! Hold the chain! He want to eat the stick-woman!'],
     ['stick', 'Let him loose, small devils. The bigger they come at me, the harder they get hit.'],
     ['imp', 'Hee hee! Kill us, and he get loose!'],
+  ],
+  devil: [
+    ['devil', 'A stickfighter, in my yard. Come, girl. Let me see that stick break.'],
+    ['stick', 'Step in the ring, Devil. The drums go tell us who right.'],
+    ['devil', "Every jumbie on this island owe me. Watch them pay. Before J'ouvert, your name go be mine."],
+    ['anansi', "Cut the roots, or his debtors keep paying him! And hold on: when the J'ouvert drums come, they come for YOU."],
   ],
 };
 for (const [k, lines] of Object.entries(STICK_LINES)) STORY[k].stick = lines;
@@ -969,9 +1093,15 @@ const FOLKLORE = {
   tree: { name: 'The Silk Cotton Tree', art: 'tree', from: 'Across the Caribbean',
     lore: 'The giant ceiba. Taino, Kalinago and African beliefs all say the spirits of the dead live in its roots, and nobody cuts one down without first pouring rum and rice at its foot.',
     road: 'Its whispers teach rare cards, for a price.' },
-  devil: { name: 'The Devil in the Tree', art: 'tree', cls: 'devil', from: 'Trinidad and Tobago',
+  devil: { name: 'The Devil in the Tree', art: 'devil', from: 'Trinidad and Tobago',
     lore: "Old Trinidad stories tell of a demon who lives in a silk cotton tree and buys the blood that soucouyants bring him. Some call him Bazil. At Carnival the devil mas puts the Devil at the head of a band of imps and beasts, with the Bookman writing names in his book.",
-    road: 'He is waiting at the end of the night. Not yet.' },
+    road: 'He waits in the silk cotton tree at the end of the night, for whoever carries the three gifts that far. His roots call in what every jumbie owes him, and they grow back.' },
+  phantome: { name: 'Phantome', art: 'phantome', from: 'Trinidad and Tobago (in Guyana, the Moongazer)',
+    lore: "A giant so tall you can't see his head, who stands with his legs across the road on moonlit nights. Never walk between them: he brings them together and crushes you. Guyana tells of the same giant and calls him the Moongazer, because he stands staring up at the moon.",
+    road: 'At the last crossroads he stands guard over the Lagahoo. Break his leg to get past.' },
+  sara: { name: 'Gang Gang Sara', art: 'sara', from: 'Tobago',
+    lore: "Tobago remembers Sara as a woman who came on the wind from Africa and landed at Golden Lane, where she found her people and married. When her husband died she climbed a silk cotton tree to fly home, but she had eaten salt, and salt takes away the power to fly. She fell, and her grave lies at Golden Lane by the silk cotton. Tobago honours her as an ancestor.",
+    road: "Her salt, from a grave behind the Great House kitchen, is one of the three gifts. Carry all three to the tree and see her fly." },
 };
 
 // Map, rewards, shop and score tuning.

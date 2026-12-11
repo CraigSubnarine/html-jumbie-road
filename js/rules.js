@@ -45,7 +45,10 @@ const canUpgrade = c => !c.up && !!CARDS[c.id].up;
 // The chapter you're on (1-based), and the boss waiting at the end of it (runs saved before the boss pool met the first one).
 const actOf = run => ACTS[(run?.act ?? 1) - 1];
 const bossOf = run => run.boss ?? actOf(run).bosses[0];
-const lastAct = run => (run.act ?? 1) >= ACTS.length;
+// The three gifts open Chapter 4. Without all three, the night ends after Chapter 3's boss.
+const GIFTS = ['leafGift', 'comb', 'saraSalt'];
+const hasGifts = run => GIFTS.every(k => hasCharm(run, k));
+const lastAct = run => (run.act ?? 1) >= ACTS.length - (hasGifts(run) ? 0 : 1);
 const actSeed = run => `${run.seed}/n${run.night}${(run.act ?? 1) > 1 ? `/a${run.act}` : ''}`; // Chapter 1 keeps the seeds it always had
 
 function newRun(seed, { daily = false, hero = 'moko' } = {}) {
@@ -56,7 +59,7 @@ function newRun(seed, { daily = false, hero = 'moko' } = {}) {
     stats: { fights: 0, elites: 0, bosses: 0, perfect: 0 }, rareBonus: 0, removeCost: TUNE.price.remove, nextFight: null,
     r: { cards: rng(seed + '/cards'), charms: rng(seed + '/charms') },
     bags: { common: bag(pool('common', hero)), uncommon: bag(pool('uncommon', hero)), rare: bag(pool('rare', hero)),
-      charms: bag(Object.keys(CHARMS).filter(k => k !== H.charm && mine(CHARMS[k], hero))) },
+      charms: bag(Object.keys(CHARMS).filter(k => k !== H.charm && mine(CHARMS[k], hero) && !CHARMS[k].gift)) },
   };
   startAct(run);
   return run;
@@ -68,9 +71,10 @@ function startAct(run) {
   Object.assign(run.r, { map: rng(s + '/map'), enc: rng(s + '/enc'), events: rng(s + '/events'), misc: rng(s + '/misc') });
   const events = Object.keys(EVENTS).filter(k => EVENTS[k].npc !== (run.hero ?? 'moko') && (EVENTS[k].acts ?? [1]).includes(act));
   Object.assign(run.bags, { early: bag(A.early.map(String)), normal: bag(A.normal.map(String)), elite: bag(A.elites.map(String)), events: bag(events) });
+  if (act === 2 && !hasCharm(run, 'comb')) run.bags.elite.left = ['fairMaid', ...A.elites.map(String).filter(k => k !== 'fairMaid')]; // her comb (a gift) is always in reach
   run.boss = pick(rng(s + '/boss'), A.bosses);
-  run.map = genMap(run.r.map, A.floors);
-  Object.assign(run, { pos: null, floor: 0, fightsTonight: 0, lastEnc: null, fight: null, reward: null, shop: null, event: null });
+  run.map = A.road ? roadMap(A.road) : genMap(run.r.map, A.floors);
+  Object.assign(run, { pos: null, floor: 0, fightsTonight: 0, lastEnc: null, fight: null, reward: null, shop: null, event: null, weakRoots: false });
 }
 function addScore(run, pts) { run.score += Math.round(pts * (1 + TUNE.score.nightMult * (run.night - 1))); }
 
@@ -123,6 +127,8 @@ function genMap(r, R = ACTS[0].floors) {
   }
   return { nodes };
 }
+// Chapter 4's road: one room after another, no forks.
+const roadMap = road => ({ nodes: [...road, 'boss'].map((type, row) => ({ id: row, row, col: (TUNE.mapCols - 1) / 2, type, next: row < road.length ? [row + 1] : [] })) });
 const choices = run => (run.pos == null ? run.map.nodes.filter(n => n.row === 0) : run.map.nodes[run.pos].next.map(id => run.map.nodes[id]));
 // Steps onto a room. Returns its type, or null if it isn't reachable from here.
 function enterNode(run, id) {
@@ -134,6 +140,7 @@ function enterNode(run, id) {
   if (n.type === 'fight' || n.type === 'elite' || n.type === 'boss') prepareFight(run, n.type);
   else if (n.type === 'shop') makeShop(run);
   else if (n.type === 'event') run.event = fromBag(run.bags.events, run.r.events);
+  else if (n.type === 'chest' && (run.act ?? 1) === 2 && !hasCharm(run, 'leafGift')) run.event = 'hog'; // Papa Bois' sick hog lies by it
   else if (n.type === 'chest') { run.chest = drawCharm(run); if (run.chest) gainCharm(run, run.chest); else run.gold += 50; }
   return n.type;
 }
@@ -180,15 +187,16 @@ function startFight(run) {
   const f = run.fight, s = `${actSeed(run)}/f${f.n}`, r = rng(s);
   const scale = 1 + TUNE.nightScale * (run.night - 1);
   const C = {
-    run, kind: f.kind, r, ai: rng(s + '/ai'), turn: 0, played: 0, phase: 'player', over: null, log: [], hpStart: run.hp, loot: 0, x2: false,
+    run, kind: f.kind, r, ai: rng(s + '/ai'), turn: 0, played: 0, phase: 'player', over: null, log: [], hpStart: run.hp, loot: 0, x2: false, clock: ENEMIES[f.enemies[0]].clock ?? 0,
     lost: 0, written: [], pageDmg: 0, // gold the jumbies hold, cards in the Bookman's Book, damage to him this turn
     cracks: 0, attacked: false, // whips cracked this turn, and whether you've attacked yet this fight (the Jab Jab)
-    p: { isPlayer: true, hp: run.hp, maxHp: run.maxHp, guard: 0, beats: 0, st: ST(), powers: {} },
+    p: { isPlayer: true, hp: run.hp, maxHp: run.maxHp, guard: 0, beats: 0, st: ST(), powers: {}, saltX: hasCharm(run, 'saraSalt') ? 1.75 : 1.5 },
     enemies: [], hand: [], discard: [], faded: [],
   };
   C.enemies = f.enemies.map((key, i) => makeEnemy(C, key, i, scale));
   C.draw = shuffle(r, run.deck.map((c, uid) => ({ uid, id: c.id, up: c.up })));
   for (const e of C.enemies) {
+    if (run.weakRoots && e.key === 'root') e.hp = e.maxHp = Math.ceil(e.maxHp / 2); // rum and rice at the roots
     if (hasCharm(run, 'beads')) addStatus(C, e, 'salted', 1);
     if (hasCharm(run, 'bullHorn')) e.st.shaken += 1;
     if (hasCharm(run, 'flambeau')) e.st.burn += 3;
@@ -229,8 +237,8 @@ function intentOf(C, e) {
   for (const o of mv.ops) {
     if (o.dmg != null) { info.dmg = dmgCalc(e, C.p, Math.round(o.dmg * e.scale)); info.hits = o.hits ?? 1; }
     if (o.guard && !tarred(e)) info.guard = o.guard;
-    if (o.might) info.buff = true;
-    if ((o.heal && canHeal(C, e)) || o.mend) info.heal = true;
+    if (o.might || o.debt || o.shield) info.buff = true;
+    if ((o.heal && canHeal(C, e)) || o.mend || o.regrow) info.heal = true;
     if (o.burnBoss) info.burnBoss = true;
     if (o.salted || o.shaken || o.burn || o.addCard || o.grab || o.pull || o.capsize || o.jinx || o.write || o.steal || o.ledger) info.debuff = true;
   }
@@ -241,7 +249,7 @@ const attacking = (C, e) => intentOf(C, e)?.dmg != null; // about to hit you (Re
 function dmgCalc(src, dst, base) {
   let d = base + (src.st.might || 0);
   if (src.st.shaken > 0) d *= 0.75;
-  if (dst && dst.st.salted > 0) d *= dst.saltX2 ? 2 : 1.5;
+  if (dst && dst.st.salted > 0) d *= dst.saltX2 ? 2 : src.saltX ?? 1.5; // Sara's Salt makes yours 1.75
   return Math.max(0, Math.floor(d));
 }
 const who = u => (u.isPlayer ? 'p' : u.i);
@@ -332,6 +340,7 @@ function drawCards(C, n) {
       C.draw = shuffle(C.r, C.discard);
       C.discard = [];
       C.log.push({ t: 'shuffle' });
+      if (hasCharm(C.run, 'comb')) n++; // Mama D'Glo's Comb
     }
     C.hand.push(C.draw.pop());
   }
@@ -345,6 +354,7 @@ function startTurn(C) {
   tickBurn(C, P);
   if (C.over) return;
   P.beats = heroOf(C.run).beats + (C.turn === 1 && hasCharm(C.run, 'tamboo') ? 1 : 0);
+  if (jouvert(C)) { P.beats += 1; if (C.turn === C.clock) C.log.push({ t: 'jouvert' }); } // the drums come up the road
   if (C.turn === 1 && hasCharm(C.run, 'blue')) P.guard += 8;
   if (P.powers.spirit) P.st.might += P.powers.spirit;
   if (P.powers.blessing) P.guard += P.powers.blessing;
@@ -365,6 +375,7 @@ function startTurn(C) {
 }
 
 // ---------- Cards ----------
+const jouvert = C => C.clock > 0 && C.turn >= C.clock; // the Devil's fight: from then on every card counts as Rhythm
 const allOps = d => [...d.ops, ...(d.rhythm ?? []), ...(d.read ?? [])];
 const needsTarget = c => allOps(cardDef(c)).some(o => ((o.dmg != null || o.salted || o.shaken || o.burn || o.tar || o.count) && !o.all && !o.random) || o.dmgGuard || o.dmgBoast || o.dmgChant);
 function canPlay(C, i) {
@@ -390,7 +401,7 @@ function playCard(C, i, ti) {
   if (pay) C.log.push({ t: 'payout' });
   C.x2 = pay;
   playerOps(C, d.ops, target, d);
-  if (d.rhythm && C.played >= 3 && !C.over) { C.log.push({ t: 'rhythm' }); playerOps(C, d.rhythm, target, d); }
+  if (d.rhythm && (C.played >= 3 || jouvert(C)) && !C.over) { C.log.push({ t: 'rhythm' }); playerOps(C, d.rhythm, target, d); }
   if (reads && !C.over) { C.log.push({ t: 'read', e: target.i }); playerOps(C, d.read, target, d); }
   C.x2 = false;
   if (d.whip) { C.cracks++; C.log.push({ t: 'crack', n: C.cracks }); }
@@ -478,6 +489,12 @@ function enemyOps(C, e, ops) {
     }
     if (o.guard && !tarred(e)) e.guard += o.guard;
     if (o.might) e.st.might += o.might;
+    if (o.shield) for (const t of alive(C)) if (t !== e && !tarred(t)) { t.guard += o.shield; C.log.push({ t: 'shield', e: t.i, n: o.shield }); }
+    if (o.debt) { C.log.push({ t: 'debt', e: e.i, who: pick(C.ai, ENEMIES[e.key].debtors) }); for (const b of bosses(C)) addStatus(C, b, 'might', o.debt); }
+    if (o.regrow) for (const m of C.enemies) if (m.dead && m.key === o.regrow) { // a cut root grows back, and moves from next turn
+      Object.assign(m, { dead: false, hp: m.maxHp, guard: 0, st: ST(), step: 0, hist: [], intent: null });
+      C.log.push({ t: 'regrow', e: m.i });
+    }
     if (o.heal && canHeal(C, e)) heal(C, e, Math.round(o.heal * e.scale));
     if (o.mend) for (const b of bosses(C)) if (canHeal(C, b)) heal(C, b, Math.round(o.mend * e.scale));
     if (o.burnBoss) for (const b of bosses(C)) addStatus(C, b, 'burn', o.burnBoss);
@@ -509,7 +526,7 @@ function endTurn(C) {
   return true;
 }
 function enemyAct(C, e) {
-  if (e.dead || C.over || C.phase !== 'enemy') return;
+  if (e.dead || !e.intent || C.over || C.phase !== 'enemy') return; // no intent: it just grew back
   const mv = moveOf(e);
   C.log.push({ t: 'act', e: e.i, name: mv.name });
   enemyOps(C, e, mv.ops);
@@ -536,12 +553,14 @@ function fightWon(C) {
   addScore(run, TUNE.score[kind]);
   if (C.p.hp >= C.hpStart) { run.stats.perfect++; addScore(run, TUNE.score.perfect); }
   if (hasCharm(run, 'cocoaTea')) run.hp = Math.min(run.maxHp, run.hp + 5);
+  if (hasCharm(run, 'leafGift')) run.hp = Math.min(run.maxHp, run.hp + 4);
   const g = TUNE.gold[kind], gold = Math.round((ri(run.r.misc, g[0], g[1]) + C.loot) * (hasCharm(run, 'mauby') ? 1.25 : 1)) - C.lost;
   run.gold = Math.max(0, run.gold + gold);
   const charm = kind === 'elite' ? drawCharm(run) : null;
   if (charm) gainCharm(run, charm);
   run.fight = null;
   run.reward = { kind, gold, lost: C.lost, charm, cards: cardOffer(run, kind) };
+  if (C.enemies.some(e => e.key === 'fairMaid') && !hasCharm(run, 'comb')) run.event = 'goldComb'; // her comb: a gift, or gold
   return run.reward;
 }
 function fightLost(C) { C.run.hp = 0; C.run.fight = null; }
@@ -573,8 +592,11 @@ function gainCharm(run, k) {
 }
 
 // ---------- Rest, shop, events ----------
-const restHeal = run => Math.round(run.maxHp * TUNE.rest) + (hasCharm(run, 'coconut') ? 15 : 0);
+const restHeal = run => (actOf(run).rest.full ? run.maxHp : Math.round(run.maxHp * TUNE.rest) + (hasCharm(run, 'coconut') ? 15 : 0));
 function rest(run) { run.hp = Math.min(run.maxHp, run.hp + restHeal(run)); }
+// Gang Gang Sara's grave, at a Chapter 3 rest stop instead of resting: Sara's Salt, the third gift.
+const graveHere = run => (run.act ?? 1) === 3 && !hasCharm(run, 'saraSalt');
+function visitGrave(run) { if (!graveHere(run)) return false; gainCharm(run, 'saraSalt'); return true; }
 function upgradeCard(run, i) { const c = run.deck[i]; if (!c || !canUpgrade(c)) return false; c.up = true; return true; }
 function removeCard(run, i) { if (!run.deck[i]) return false; run.deck.splice(i, 1); return true; }
 
@@ -644,13 +666,14 @@ function eventOutcome(run, out) {
   }
   if (out.addCard) { run.deck.push({ id: out.addCard, up: false }); res.lines.push(`${CARDS[out.addCard].name} joined your deck.`); }
   if (out.nextFight) { run.nextFight = { ...out.nextFight }; res.lines.push(out.nextFight.might ? 'The jumbies will be angry.' : 'The jumbies will be busy counting.'); }
+  if (out.weakRoots) { run.weakRoots = true; res.lines.push("The roots shiver. The Devil's roots will fight at half HP."); }
   if (out.remove) res.pending = 'remove';
   if (out.rareCard) { run.pickRare = cardOffer(run, 'boss'); res.pending = 'pickRare'; }
   if (!res.lines.length && !res.pending) res.lines.push('You walk on.');
   return res;
 }
 
-// After a chapter's boss: on to the next chapter (midnight, then two o'clock) with a full heal. After the last one:
+// After a chapter's boss: on to the next chapter (midnight, two o'clock, and with the three gifts four o'clock) with a full heal. After the last one:
 // dawn. Walk another night from Chapter 1 (harder, full heal, the score multiplier rises) or go home.
 function nextAct(run) {
   run.act = (run.act ?? 1) + 1;

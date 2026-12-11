@@ -25,6 +25,8 @@ const PICK = {
   // The Stickfighter
   stick: 'bo', parry: 'shield-reflect', dodge: 'dodge', dare: 'sonic-shout', thrust: 'thrust', leg: 'leg', wound: 'bleeding-wound',
   riposte: 'riposte', sing: 'sing', ring: 'boxing-ring', whirl: 'whirlwind', knockout: 'knockout', queen: 'queen-crown',
+  // The three gifts
+  leafGift: 'falling-leaf', comb: 'comb', powder: 'powder-bag',
 };
 
 const authors = new Set(), out = {};

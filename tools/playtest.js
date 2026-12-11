@@ -207,8 +207,8 @@ async function phone(browser) {
   check('phone: the run visited a reward, an event, the shop, a rest and the treasure', !rooms.length, `missed ${rooms.join(', ')}`);
   check('phone: beating all three bosses counts on the run (score and stats)', await page.evaluate(() => jr.run.stats.bosses === 3 && jr.run.score > 1200));
   check("phone: beating Chapter 1's boss unlocks the Midnight Robber", await page.evaluate(() => JSON.parse(localStorage.getItem('jr-told')).some(k => k === 'soucouyantBeaten' || k === 'horseBeaten')));
-  const dawn = await page.evaluate(() => ({ soon: document.querySelector('.soon')?.textContent, ending: document.querySelector('#stage i')?.textContent === heroOf(jr.run).ending }));
-  check("phone: dawn tells the hero's ending, and that Chapter 4 is coming", /Chapter 4/.test(dawn.soon) && dawn.ending, JSON.stringify(dawn));
+  const dawn = await page.evaluate(() => ({ soon: document.querySelector('.soon')?.textContent, gifts: document.querySelectorAll('.gifts li').length, ending: document.querySelector('#stage i')?.textContent === heroOf(jr.run).ending }));
+  check("phone: dawn tells the hero's ending, and the three gifts that lead to Chapter 4", /Chapter 4/.test(dawn.soon) && dawn.gifts === 3 && dawn.ending, JSON.stringify(dawn));
   await shot('phone-07-dawn.png');
   await tap('[data-action=nextNight]');
   const n2 = await page.evaluate(() => ({ night: jr.run.night, act: jr.run.act, hp: jr.run.hp === jr.run.maxHp, where: document.getElementById('where').textContent }));
@@ -330,6 +330,59 @@ async function phone(browser) {
     sf.who === 'Stickfighter' && sf.ready === '2' && sf.ctr > 0 && sb.hp !== hp0 && sb.chant === 1 && sb.ready === 2 && errors.length === errs2,
     JSON.stringify({ ...sf, hp0, ...sb, errors: errors.slice(errs2) }));
   await shot('phone-09-stick.png');
+
+  // Chapter 4, the true ending: with the three gifts, Chapter 3's boss leads on to the silk cotton tree and the Devil.
+  await tap('#pauseBtn');
+  await tap('#pause [data-action=menu]');
+  await tap('#newBtn'); await tap('#newBtn');
+  await tap('#heroes [data-hero=moko]');
+  for (let n = 0; n < 20 && (await page.evaluate(() => jr.state === 'talk')); n++) await tap('#talk');
+  const errs3 = errors.length;
+  await page.evaluate(() => { for (const k of GIFTS) gainCharm(jr.run, k); Object.assign(jr.run, { act: 3, midnight: true, gold: 100 }); render(); });
+  const scene4 = await page.evaluate(() => jr.state === 'talk');
+  for (let n = 0; n < 20 && (await page.evaluate(() => jr.state === 'talk')); n++) await tap('#talk');
+  const mid4 = await page.evaluate(() => document.querySelector('#stage h2')?.textContent);
+  await tap('[data-action=nextAct]');
+  await idle();
+  const map4 = await page.evaluate(() => ({ title: document.querySelector('.maphead h2')?.textContent, nodes: jr.run.map.nodes.map(n => n.type).join(), can: document.querySelectorAll('.node.can').length, where: document.getElementById('where').textContent }));
+  check("phone: with the three gifts, Chapter 3's boss leads on to four o'clock and Chapter 4, one road to the silk cotton tree",
+    scene4 && mid4 === "Four o'clock" && map4.title === 'The Silk Cotton Tree' && map4.nodes === 'event,elite,rest,boss' && map4.can === 1 && map4.where.includes('Ch 4'), JSON.stringify({ scene4, mid4, ...map4 }));
+  await shot('phone-14-map4.png');
+  await tap('.node.can');
+  const rum = await page.evaluate(() => document.querySelector('#stage h2')?.textContent);
+  await tap('[data-opt="0"]');
+  await tap('[data-action=resultOk]');
+  check("phone: rum and rice at the roots (40 gold) weakens the Devil's roots", rum === 'Rum and Rice' && (await page.evaluate(() => jr.run.weakRoots && jr.run.gold === 60)), rum);
+  await page.evaluate(() => { jr.run.pos = 2; jr.run.path.push(1, 2); render(); }); // past the Phantome and the band
+  await tap('.node.can');
+  for (let n = 0; n < 20 && (await page.evaluate(() => jr.state === 'talk')); n++) await tap('#talk');
+  await idle();
+  await page.evaluate(() => { jr.C.p.hp = 999; render(); });
+  const dv = await page.evaluate(() => ({ units: document.querySelectorAll('.foes .unit:not(.dead)').length, roots: jr.C.enemies.slice(1).map(e => e.hp).join(), where: document.getElementById('where').textContent }));
+  check("phone: the Devil and his three roots (half HP after the rum), and the J'ouvert clock counting down", dv.units === 4 && dv.roots === '8,8,8' && dv.where.includes("J'ouvert in 6"), JSON.stringify(dv));
+  await shot('phone-15-devil.png');
+  await tap('#endTurn');
+  await idle();
+  const might = await page.evaluate(() => jr.C.enemies[0].st.might);
+  await page.evaluate(() => { jr.C.turn = 6; });
+  await tap('#endTurn');
+  await idle();
+  const jv = await page.evaluate(() => ({ beats: jr.C.p.beats === heroOf(jr.run).beats + 1, where: document.getElementById('where').textContent }));
+  check("phone: the roots call in debts (the Devil gets Might), and on turn 7 J'ouvert comes: 1 more Beat", might === 3 && jv.beats && jv.where.includes("J'ouvert!"), JSON.stringify({ might, ...jv }));
+  await shot('phone-16-jouvert.png');
+  await page.evaluate(() => { const C = jr.C; Object.assign(C.enemies[0], { hp: 1, guard: 0 }); C.draw.push(...C.hand); C.hand = [{ uid: 990, id: HEROES.moko.deck[0], up: false }]; render(); });
+  await tap('#hand [data-hand="0"]'); await tap('#u-0');
+  for (let n = 0; n < 40 && (await view()) !== 'dawn'; n++) {
+    await idle();
+    const v = await view();
+    if (v === 'talk') await tap('#talk'); else if (v === 'reward') await tap('[data-action=skip]'); else await page.waitForTimeout(40);
+  }
+  for (let n = 0; n < 20 && (await page.evaluate(() => jr.state === 'talk')); n++) await tap('#talk');
+  const td = await page.evaluate(() => ({ view: document.getElementById('stage').className, text: document.querySelector('#stage p')?.textContent, gifts: document.querySelectorAll('.gifts li').length,
+    told: JSON.parse(localStorage.getItem('jr-told')).filter(k => ['devil', 'devilBeaten', 'trueDawn', 'fourOclock'].includes(k)).length }));
+  check('phone: beat the Devil: the true ending (the tree freed, Gang Gang Sara flies home), with its scenes, and no errors',
+    /dawn/.test(td.view) && /Gang Gang Sara/.test(td.text) && !td.gifts && td.told === 4 && errors.length === errs3, JSON.stringify({ ...td, errors: errors.slice(errs3) }));
+  await shot('phone-17-true-dawn.png');
 
   // The Folklore Book, from the main menu.
   await tap('#pauseBtn');

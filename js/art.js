@@ -521,6 +521,60 @@ const ART = {
     <circle cx="50" cy="16" r="3" fill="#ffd23a"/>
     <path d="M70 70 L86 56 L90 62 L76 74 Z" fill="#fff2c4"/>
     ${eyes(46, 46, 54, 46, '#ffd84a', 1.8)}`),
+
+  // ---- Chapter 4: the silk cotton tree ----
+  // The Devil at the head of the band: red, long horns, a black cape, a pitchfork and a fireball in his hand.
+  devil: svg(`
+    <circle cx="50" cy="60" r="46" fill="#ff3a2a" opacity=".12"/>
+    <g ${O}><path d="M26 52 Q50 42 74 52 L90 113 L10 113 Z" fill="#2a0a16"/></g>
+    <path d="M30 60 L20 108 M70 60 L80 108" stroke="#5a1a2e" stroke-width="2"/>
+    ${limb('M62 98 Q86 106 90 90 Q92 80 84 80', '#c8302a', 3)}<path d="M80 76 L90 76 L85 84 Z" fill="#c8302a" ${O}/>
+    ${limb('M43 94 L41 110 M57 94 L59 110', '#c8302a', 6)}
+    <g fill="${LINE}"><path d="M35 110 L46 110 L45 114 L36 114 Z M54 110 L65 110 L64 114 L55 114 Z"/></g>
+    ${limb('M82 14 L82 112', '#4a3020', 2.6)}
+    <path d="M74 22 L74 10 M82 20 L82 5 M90 22 L90 10 M74 22 Q82 27 90 22" stroke="${LINE}" stroke-width="4.6" fill="none" stroke-linecap="round"/>
+    <path d="M74 22 L74 10 M82 20 L82 5 M90 22 L90 10 M74 22 Q82 27 90 22" stroke="#d8d8e0" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <g ${O}><path d="M35 56 Q50 50 65 56 L63 96 L37 96 Z" fill="#c8302a"/></g>
+    <path d="M37 84 L63 84" stroke="#1c0a10" stroke-width="4"/><rect x="47" y="81.5" width="6" height="5" rx="1" fill="#e8b030" ${O}/>
+    ${limb('M63 62 L80 70', '#c8302a', 5)}<circle cx="81" cy="70" r="3.4" fill="#c8302a" ${O}/>
+    ${limb('M37 62 L24 74', '#c8302a', 5)}<circle cx="22" cy="75" r="3.4" fill="#c8302a" ${O}/>
+    <circle class="glow" cx="18" cy="66" r="6" fill="#ff9a3a"/><circle cx="18" cy="67" r="3" fill="#ffe066"/>
+    <g ${O}><path d="M41 28 Q28 18 31 2 Q38 16 47 24 Z M59 28 Q72 18 69 2 Q62 16 53 24 Z" fill="#f2e6c8"/>
+      <path d="M37 30 Q50 20 63 30 L61 44 Q50 54 39 44 Z" fill="#c8302a"/></g>
+    <path d="M41 33 L47 36 M59 33 L53 36" stroke="${LINE}" stroke-width="2.4" stroke-linecap="round"/>
+    ${eyes(45, 38, 55, 38, '#ffd84a', 2.6)}
+    <path d="M42 45 Q50 50 58 45" stroke="${LINE}" stroke-width="1.8" fill="#fff6e0"/>
+    <path d="M46 49 L50 60 L54 49 Z" fill="${LINE}"/>`),
+  // One of his roots: a knotted root of the silk cotton, rising out of the road with a grip like a hand.
+  root: svg(`
+    <path d="M18 113 Q34 104 42 112 M82 113 Q66 104 58 112" stroke="${LINE}" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <path d="M18 113 Q34 104 42 112 M82 113 Q66 104 58 112" stroke="#6a4028" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <g ${O}><path d="M36 113 Q40 88 34 70 Q28 52 40 40 Q50 32 54 42 Q50 50 56 62 Q66 82 64 113 Z" fill="#6a4028"/></g>
+    <path d="M44 104 Q48 86 42 70 M54 100 Q58 88 54 76" stroke="#4a2a18" stroke-width="2" fill="none" stroke-linecap="round"/>
+    ${limb('M40 42 Q30 34 30 24 M46 38 Q44 26 50 18 M52 42 Q62 34 66 26', '#6a4028', 3.4)}
+    <ellipse cx="47" cy="78" rx="4" ry="5" fill="#3a2010"/>
+    ${eyes(44, 58, 52, 58, '#ff6a3a', 2)}`),
+  // The Phantome: so tall you never see his head. Just his legs across the road, his coat tails, and the moon.
+  phantome: svg(`
+    <circle cx="20" cy="16" r="11" fill="#f2f0d8" opacity=".85"/>
+    <g ${O}><path d="M28 -2 L42 -2 L40 104 L28 104 Z M58 -2 L72 -2 L72 104 L60 104 Z" fill="#3a4a6a"/>
+      <path d="M22 -2 L78 -2 L76 30 Q64 22 50 30 Q36 22 24 30 Z" fill="#202838"/>
+      <path d="M22 104 L42 104 Q44 112 40 114 L18 114 Q16 108 22 104 Z M58 104 L78 104 Q84 108 82 114 L60 114 Q56 112 58 104 Z" fill="#2a1a10"/></g>
+    <path d="M34 40 L34 96 M66 40 L66 96" stroke="#2a3650" stroke-width="2"/>
+    <path d="M28 60 L40 58 M60 58 L72 60" stroke="#2a3650" stroke-width="2" opacity=".7"/>
+    ${eyes(46, 6, 54, 6, '#bff27a', 1.4)}`),
+  // Gang Gang Sara flying home east at sunrise, arms spread, white dress and headwrap (for her Folklore page).
+  sara: svg(`
+    <circle cx="50" cy="112" r="34" fill="#ffb040" opacity=".55"/><circle cx="50" cy="112" r="22" fill="#ffd060"/>
+    <path d="M50 52 Q30 48 8 34 Q24 52 40 60 Z M50 52 Q70 48 92 34 Q76 52 60 60 Z" fill="#f2f0e8" stroke="#a89a80" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M16 40 L30 50 M84 40 L70 50 M24 46 L36 54 M76 46 L64 54" stroke="#c8bca0" stroke-width="1.2"/>
+    <g ${O}><path d="M40 52 Q50 48 60 52 L66 92 Q58 88 50 94 Q42 88 34 92 Z" fill="#f2f0e8"/>
+      <circle cx="50" cy="40" r="9" fill="${SKIN}"/>
+      <path d="M40 38 Q40 24 52 24 Q62 26 60 38 Q56 32 50 32 Q44 32 40 38 Z" fill="#2a6ab0"/></g>
+    <path d="M42 30 Q50 27 58 30" stroke="#e8b030" stroke-width="2"/>
+    <path d="M46 42 Q50 45 54 42" stroke="${LINE}" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+    <circle cx="46" cy="39" r="1.2" fill="${LINE}"/><circle cx="54" cy="39" r="1.2" fill="${LINE}"/>
+    <g fill="#ffffff" opacity=".8"><circle cx="30" cy="72" r="1.2"/><circle cx="70" cy="78" r="1"/><circle cx="24" cy="84" r=".9"/><circle cx="76" cy="66" r="1.1"/></g>`),
 };
 
 // Small glyphs for cards, charms, map rooms and intents (24×24, drawn in currentColor).
