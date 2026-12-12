@@ -12,6 +12,7 @@ Play it: https://craigsubnarine.github.io/html-jumbie-road/
 - You are the Moko Jumbie on the left, marked **YOU**, with a green health bar; the jumbies are on the right, named, with red bars.
 - Each turn you get 3 **Beats** to spend on cards. **Drag a card** onto a jumbie to play it (a card with no target: drag it anywhere above your hand; drag it back down to change your mind). Or tap a card to read it, then tap a jumbie (or the card again).
 - The bubble over each jumbie shows what it will do on its turn. **Guard** blocks damage until your next turn.
+- A boss's minions (the Lusca's Hands, the Whooping Boy once he falls off the horse, the Devil's roots) stand in front of it: while one stands, cards can't be aimed at the boss. Cards that hit every jumbie still reach it. The Soucouyant's skin lies on the road and doesn't guard her.
 - **Rhythm:** your 3rd card in a turn, and every card after it, triggers that card's Rhythm bonus. Each card rings the next steelpan note.
 - **Salt:** Salted jumbies take 50% more damage. The Soucouyant takes double.
 - Keyboard: number keys pick a card, Enter plays it, arrow keys aim, E ends the turn, Esc pauses.

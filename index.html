@@ -151,6 +151,7 @@
   .unit.drop .who { color: #fff; }
   @keyframes bob { to { transform: translateY(-5px); } }
   .unit.dead { visibility: hidden; }
+  .unit.walled .art { opacity: .45; } /* a boss behind its minions, while you aim */
   .unit.hit .art { animation: hit .32s; }
   @keyframes hit { 0% { filter: brightness(4) drop-shadow(0 0 8px #fff); transform: translateX(0); } 25% { transform: translateX(-7px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
   .unit.act .art { animation: lunge .34s ease-out; } .unit.hero.act .art { animation: lungeR .3s ease-out; }

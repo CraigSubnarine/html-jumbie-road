@@ -564,6 +564,19 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check('the Devil grows the cut root back, full HP, and it waits a turn', !roots[0].dead && roots[0].hp === 16 && V.log.some(l => l.t === 'regrow') && !V.log.some(l => l.t === 'act' && l.e === roots[0].i) && roots[0].intent === 'debt');
   hurt(V, dv, 400);
   check('beat the Devil and his roots die with him', V.over === 'win' && roots.every(r => r.dead));
+
+  // A boss's minions stand in front of it and take every aimed card while they stand.
+  const G = fightWith(['devil', 'root', 'root', 'root']), gd = G.enemies[0];
+  hand(G, ['kick', 'kick']); G.p.beats = 3; const gh = gd.hp;
+  playCard(G, 0, 0);
+  check("a card aimed at the Devil hits a root in front of him instead", gd.hp === gh && G.enemies.some(r => r.key === 'root' && r.hp < r.maxHp) && !targets(G).includes(gd));
+  for (const r of G.enemies.slice(1)) hurt(G, r, 99);
+  playCard(G, 0, 0);
+  check('with every root cut, cards reach the Devil', gd.hp < gh && targets(G).includes(gd));
+  const Sk = fightWith(['soucouyant']); hurt(Sk, Sk.enemies[0], 90);
+  check("the Soucouyant's skin lies on the road: it doesn't guard her", Sk.enemies.some(e => e.key === 'skin' && !e.dead) && targets(Sk).includes(Sk.enemies[0]));
+  const Ec = fightWith(['saapin', 'cobra']);
+  check("an elite's helper doesn't guard it (the Saapin's cobra)", targets(Ec).length === 2);
   const J = fightWith(['devil', 'root', 'root', 'root']);
   check("the Devil's fight has the J'ouvert clock (turn 7)", J.clock === 7 && !jouvert(J));
   J.turn = 6; J.log = []; startTurn(J);
@@ -605,7 +618,7 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
 function botTurn(C) {
   for (let k = 0; k < 20 && !C.over && C.phase === 'player'; k++) {
     const incoming = alive(C).reduce((a, e) => { const i = intentOf(C, e); return a + (i?.dmg ? i.dmg * i.hits : 0); }, 0);
-    const target = alive(C).reduce((a, e) => (e.hp + e.guard < a.hp + a.guard ? e : a));
+    const target = targets(C).reduce((a, e) => (e.hp + e.guard < a.hp + a.guard ? e : a));
     let best = -1, bs = 0;
     C.hand.forEach((c, i) => {
       if (!canPlay(C, i)) return;

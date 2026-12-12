@@ -338,8 +338,8 @@ const VIEWS = {
 
   fight: () => {
     const c = sel != null ? C.hand[sel] : null, aiming = c && needsTarget(c) && canPlay(C, sel);
-    const many = alive(C).length > 1;
-    return `<div id="field">${unitHtml(C.p)}<div class="foes">${C.enemies.map(e => unitHtml(e, aiming, ui.kb && aiming && many && e.i === aim)).join('')}</div></div>
+    const many = targets(C).length > 1, front = e => guardsBoss(C, e); // a boss's minions stand in front of it
+    return `<div id="field">${unitHtml(C.p)}<div class="foes">${[...C.enemies].sort((a, b) => front(b) - front(a)).map(e => unitHtml(e, aiming, ui.kb && aiming && many && e.i === aim)).join('')}</div></div>
       <div id="bottom"><div id="ctl">
         <div id="beats" class="${C.p.beats ? '' : 'empty'}" aria-label="${C.p.beats} Beats left">${C.p.beats}<div id="rhythm" class="${C.played >= 2 ? 'live' : ''}" ${heroOf(run).rhythm ? '' : 'hidden'} aria-label="Cards played this turn: ${C.played}">${[1, 2, 3].map(k => `<i class="${C.played >= k ? 'on' : ''}"></i>`).join('')}</div></div>
         <button class="pile draw ${C.draw.length ? '' : 'empty'}" id="drawPile" data-pile="draw" aria-label="Draw pile: ${C.draw.length} cards"><i></i><b>${C.draw.length}</b></button>
@@ -430,7 +430,7 @@ const VIEWS = {
 
 function unitHtml(u, aiming = false, aimed = false) {
   const p = u.isPlayer, d = !p && ENEMIES[u.key];
-  const cls = ['unit', p ? 'hero' : '', d?.elite ? 'elite' : '', d?.boss ? 'boss' : '', d?.flat ? 'flat' : '', u.dead ? 'dead' : '', aiming && !u.dead && !p ? 'target' : '', aimed ? 'aim' : ''].join(' ');
+  const cls = ['unit', p ? 'hero' : '', d?.elite ? 'elite' : '', d?.boss ? 'boss' : '', d?.flat ? 'flat' : '', u.dead ? 'dead' : '', aiming && !u.dead && !p ? (guarded(C, u) ? 'walled' : 'target') : '', aimed ? 'aim' : ''].join(' ');
   const sts = STS.filter(([k]) => u.st[k] > 0).map(([k, icon]) => `<span class="st ${k}">${ICON[icon]}${u.st[k]}</span>`).join('')
     + (p ? Object.entries(u.powers).map(([k, n]) => `<span class="st pow">${ICON[POWERS[k].icon] ?? PIC[POWERS[k].icon]}${n}</span>`).join('')
       : (u.held?.length ? `<span class="st held">${ICON.deck}${u.held.length}</span>` : '') // a grabbing hand shows how many of your cards it holds
@@ -662,14 +662,15 @@ function beginFight() {
   sel = null;
   busy = false;
   ui.info = null;
-  aim = alive(C)[0].i;
+  aim = targets(C)[0].i;
   for (const e of C.enemies) meet(ENEMIES[e.key].page ?? e.key);
   const lead = C.kind !== 'fight' && C.enemies[0].key, scene = lead && STORY[lead] && !told.has(lead);
   if (scene) C.log = C.log.filter(l => l.t !== 'taunt'); // the scene says it instead
   else hint('drag', 'Drag a card onto a jumbie to play it. Tap a card to read it first.');
   if (C.enemies.some(e => ENEMIES[e.key].turncoat)) hint('bolom', 'Ti Bolom serves whoever moves first. Play a Skill as your first card and it turns on the other jumbies.');
   if (C.enemies.some(e => e.key === 'imp')) hint('imp', 'Imps snatch your gold and run off with it. Kill one before it leaves and you get the gold back.');
-  if (C.clock) hint('devil', "Cut the Devil's roots: while one stands, the jumbies keep paying him Might. Hold on till turn 7, when J'ouvert comes.");
+  if (C.clock) hint('devil', "The Devil's roots stand in front of him: cut them down before you can hit him. Each one that stands pays him Might. Hold on till turn 7, when J'ouvert comes.");
+  else if (alive(C).some(e => guardsBoss(C, e))) hint('guards', `The ${C.enemies[0].name}'s ${alive(C).find(e => guardsBoss(C, e)).name}s stand in front of it: cut them down before you can hit it.`);
   if (C.enemies.some(e => ENEMIES[e.key].rises)) hint('rises', 'Graveyard duppies get up once more, unless they are Salted when they fall.');
   render();
   deal();
@@ -682,7 +683,7 @@ function select(i) {
   if (sel === i) return playSelected(false);
   sel = i;
   ui.info = null;
-  if (needsTarget(C.hand[i]) && (C.enemies[aim]?.dead ?? true)) aim = alive(C)[0].i;
+  if (needsTarget(C.hand[i]) && !targets(C).includes(C.enemies[aim])) aim = targets(C)[0].i;
   sfx.lift();
   render();
 }
@@ -698,8 +699,8 @@ function playSelected(byKey, ti = null) {
   if (!c) return;
   if (!canPlay(C, sel)) { buzz(30); restart($('tip'), 'hit'); return; }
   if (ti == null && needsTarget(c)) {
-    if (alive(C).length > 1 && !byKey) return; // two or more jumbies: tap the one you mean
-    ti = byKey ? aim : alive(C)[0].i;
+    if (targets(C).length > 1 && !byKey) return; // two or more jumbies: tap the one you mean
+    ti = byKey ? aim : targets(C)[0].i;
   }
   play(sel, ti);
 }
@@ -1091,7 +1092,7 @@ function dropAt(x, y, i) {
     const r = unitEl(e.i).getBoundingClientRect(), d = Math.abs(x - (r.left + r.width / 2));
     if (d < bd) [best, bd] = [e.i, d];
   }
-  return best;
+  return best != null && guarded(C, C.enemies[best]) ? 'walled' : best; // its minions stand in the way
 }
 $('stage').addEventListener('pointerdown', e => {
   if (drag) dropCard(null);
@@ -1123,8 +1124,8 @@ addEventListener('pointermove', e => {
   if (t === drag.t) return;
   drag.t = t;
   unlight();
-  if (t != null) (t === 'field' ? $('field') : unitEl(t)).classList.add('drop');
-  drag.ghost.classList.toggle('hot', t != null);
+  if (t != null && t !== 'walled') (t === 'field' ? $('field') : unitEl(t)).classList.add('drop');
+  drag.ghost.classList.toggle('hot', t != null && t !== 'walled');
 });
 addEventListener('pointerup', e => { if (drag?.id === e.pointerId) dropCard(drag.ghost ? dropAt(e.clientX, e.clientY, drag.i) : null); });
 addEventListener('pointercancel', e => { if (drag?.id === e.pointerId) dropCard(null); });
@@ -1134,6 +1135,7 @@ function dropCard(t) {
   drag = null;
   if (!d?.ghost) return; // a plain tap: the click handler takes it
   eatClick = true;
+  if (t === 'walled') { t = null; if (C) walled(bosses(C).find(e => guarded(C, e))); }
   unlight();
   const s = d.ghost.style, r = { left: parseFloat(s.left), top: parseFloat(s.top), width: d.home.width, height: d.home.height };
   if (t != null && C && !busy && app.state === 'run' && canPlay(C, d.i)) { d.ghost.remove(); return play(d.i, t === 'field' ? null : t, r); }
@@ -1146,10 +1148,17 @@ function dropCard(t) {
     render();
   };
 }
+// A card aimed at a boss whose minions still stand: it can't get through.
+function walled(boss) {
+  const g = alive(C).filter(e => guardsBoss(C, e)), n = g.length;
+  buzz(30);
+  toast(`The ${boss.name} is behind its ${g[0].name}${n > 1 ? 's' : ''}: cut ${n > 1 ? 'them' : 'it'} down first.`);
+}
 function tapUnit(key) {
   if (busy) return;
   const u = key === 'p' ? C.p : C.enemies[Number(key)];
   if (sel != null && !busy && C.phase === 'player' && canPlay(C, sel)) {
+    if (needsTarget(C.hand[sel]) && !u.isPlayer && guarded(C, u)) return walled(u);
     if (!u.isPlayer && !u.dead) return playSelected(false, needsTarget(C.hand[sel]) ? u.i : null);
     if (!needsTarget(C.hand[sel])) return playSelected(false);
   }
@@ -1175,8 +1184,8 @@ addEventListener('keydown', e => {
   if (/^[0-9]$/.test(k)) { select((Number(k) + 9) % 10); return; }
   if (k === 'e') return endPlayerTurn();
   if (k === 'enter' && sel != null) { e.preventDefault(); return playSelected(true); }
-  if ((k === 'arrowleft' || k === 'arrowright') && alive(C).length > 1) {
-    const ids = alive(C).map(x => x.i), j = ids.indexOf(aim);
+  if ((k === 'arrowleft' || k === 'arrowright') && targets(C).length > 1) {
+    const ids = targets(C).map(x => x.i), j = ids.indexOf(aim);
     aim = ids[(j + (k === 'arrowright' ? 1 : ids.length - 1)) % ids.length] ?? ids[0];
     e.preventDefault();
     render();

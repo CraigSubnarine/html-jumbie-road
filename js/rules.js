@@ -160,6 +160,11 @@ function prepareFight(run, kind) {
 const ST = () => ({ salted: 0, shaken: 0, burn: 0, might: 0, boast: 0, tar: 0, ready: 0, chant: 0 });
 const alive = C => C.enemies.filter(e => !e.dead);
 const bosses = C => alive(C).filter(e => !ENEMIES[e.key].minion); // the ones you have to beat
+// A boss's minions stand in front of it and take the hits: while one stands, no card can be aimed at the boss
+// (cards that hit every jumbie still reach it). The Soucouyant's skin lies on the road, so it doesn't count.
+const guardsBoss = (C, e) => !!ENEMIES[e.key].minion && !ENEMIES[e.key].flat && C.enemies.some(b => ENEMIES[b.key].boss);
+const guarded = (C, e) => !!ENEMIES[e.key].boss && alive(C).some(g => guardsBoss(C, g));
+const targets = C => alive(C).filter(e => !guarded(C, e)); // the jumbies a card can be aimed at
 const phaseDef = e => (e.phase === 2 ? ENEMIES[e.key].phase2 : ENEMIES[e.key]);
 // The move it will make: its intent, or the `ifSalted` move while it's Salted (the Soucouyant's skin shrivels).
 // While it counts rice, it skips the move.
@@ -388,7 +393,7 @@ function playCard(C, i, ti) {
   if (!canPlay(C, i)) return false;
   const c = C.hand[i], d = cardDef(c);
   let target = C.enemies[ti];
-  if (!target || target.dead) target = alive(C)[0];
+  if (!target || target.dead || guarded(C, target)) target = targets(C)[0]; // a minion in front takes it
   C.p.beats -= d.cost;
   if (d.hpCost) payHp(C, d.hpCost);
   delete c.jinx;
@@ -491,7 +496,7 @@ function enemyOps(C, e, ops) {
     if (o.might) e.st.might += o.might;
     if (o.shield) for (const t of alive(C)) if (t !== e && !tarred(t)) { t.guard += o.shield; C.log.push({ t: 'shield', e: t.i, n: o.shield }); }
     if (o.debt) { C.log.push({ t: 'debt', e: e.i, who: pick(C.ai, ENEMIES[e.key].debtors) }); for (const b of bosses(C)) addStatus(C, b, 'might', o.debt); }
-    if (o.regrow) for (const m of C.enemies) if (m.dead && m.key === o.regrow) { // a cut root grows back, and moves from next turn
+    if (o.regrow) for (const m of C.enemies) if (m.dead && m.key === o.regrow) { // cut roots grow back, and move from next turn
       Object.assign(m, { dead: false, hp: m.maxHp, guard: 0, st: ST(), step: 0, hist: [], intent: null });
       C.log.push({ t: 'regrow', e: m.i });
     }

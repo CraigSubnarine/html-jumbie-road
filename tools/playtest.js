@@ -288,7 +288,7 @@ async function phone(browser) {
   });
   const jf = await page.evaluate(() => ({ who: document.querySelector('#u-p .who')?.textContent, pips: document.getElementById('rhythm')?.hidden, badge: document.querySelector('#hand .card .cost.hp')?.textContent }));
   check('phone: the Jab Jab fights as himself, no Rhythm pips, and Pay the Devil shows its HP cost', jf.who === 'Jab Jab' && jf.pips && jf.badge === '3', JSON.stringify(jf));
-  const playFirst = async () => { await tap('#hand [data-hand="0"]'); await tap((await page.evaluate(() => alive(jr.C).length > 1)) ? '#u-0' : '#hand [data-hand="0"]'); await idle(); };
+  const playFirst = async () => { await tap('#hand [data-hand="0"]'); await tap((await page.evaluate(() => targets(jr.C).length > 1)) ? `#u-${await page.evaluate(() => targets(jr.C)[0].i)}` : '#hand [data-hand="0"]'); await idle(); };
   await playFirst(); await playFirst();
   const third = await page.evaluate(() => document.querySelector('#hand [data-hand="0"] .tx')?.textContent);
   await shot('phone-09-jab-crack.png');
@@ -358,8 +358,9 @@ async function phone(browser) {
   for (let n = 0; n < 20 && (await page.evaluate(() => jr.state === 'talk')); n++) await tap('#talk');
   await idle();
   await page.evaluate(() => { jr.C.p.hp = 999; render(); });
-  const dv = await page.evaluate(() => ({ units: document.querySelectorAll('.foes .unit:not(.dead)').length, roots: jr.C.enemies.slice(1).map(e => e.hp).join(), where: document.getElementById('where').textContent }));
-  check("phone: the Devil and his three roots (half HP after the rum), and the J'ouvert clock counting down", dv.units === 4 && dv.roots === '8,8,8' && dv.where.includes("J'ouvert in 6"), JSON.stringify(dv));
+  const dv = await page.evaluate(() => ({ units: document.querySelectorAll('.foes .unit:not(.dead)').length, roots: jr.C.enemies.slice(1).map(e => e.hp).join(), where: document.getElementById('where').textContent,
+    order: [...document.querySelectorAll('.foes .unit')].map(u => u.id).join() }));
+  check("phone: the Devil and his three roots (half HP after the rum) standing in front of him, and the J'ouvert clock counting down", dv.units === 4 && dv.roots === '8,8,8' && dv.where.includes("J'ouvert in 6") && dv.order === 'u-1,u-2,u-3,u-0', JSON.stringify(dv));
   await shot('phone-15-devil.png');
   await tap('#endTurn');
   await idle();
@@ -372,6 +373,10 @@ async function phone(browser) {
   await shot('phone-16-jouvert.png');
   await page.evaluate(() => { const C = jr.C; Object.assign(C.enemies[0], { hp: 1, guard: 0 }); C.draw.push(...C.hand); C.hand = [{ uid: 990, id: HEROES.moko.deck[0], up: false }]; render(); });
   await tap('#hand [data-hand="0"]'); await tap('#u-0');
+  const walled = await page.evaluate(() => ({ toast: document.getElementById('toast').textContent, hand: jr.C.hand.length, hp: jr.C.enemies[0].hp }));
+  check("phone: the roots stand in the way: a card aimed at the Devil doesn't go, and says to cut them first", walled.hand === 1 && walled.hp === 1 && walled.toast.includes('cut them down first'), JSON.stringify(walled));
+  await page.evaluate(() => { for (const r of jr.C.enemies.slice(1)) Object.assign(r, { hp: 0, dead: true }); render(); });
+  await tap('#u-0'); // the card is still lifted
   for (let n = 0; n < 40 && (await view()) !== 'dawn'; n++) {
     await idle();
     const v = await view();

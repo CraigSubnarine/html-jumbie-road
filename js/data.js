@@ -225,7 +225,8 @@ const CHARMS = {
 // Each enemy either cycles through `cycle` after its `first` move, or picks from `weights` (never the same move three
 // times in a row). Intents show before you act. A move's `ifSalted` is the move it does instead while Salted; `note`
 // (on the move or the enemy) is shown when you tap it. A `minion` doesn't need beating: it dies with its boss, and its
-// `onDie` statuses land on the boss. `with`: minions that start the fight beside it. `page`: its Folklore Book page,
+// `onDie` statuses land on the boss. A boss's minions stand in front of it: while one stands, cards can't be aimed at
+// the boss (not a `flat` one, which lies on the road). `with`: minions that start the fight beside it. `page`: its Folklore Book page,
 // if not its own. `turncoat: n`: play a Skill as your first card and it hits each other jumbie for n, then runs off.
 // `rises`: it gets up once more at half health, unless it's Salted when it falls. `gives: [card, n]`: cards it puts in
 // your draw pile when the fight starts. `clock: n`: J'ouvert comes on turn n of its fight (Beats +1 a turn, and every
