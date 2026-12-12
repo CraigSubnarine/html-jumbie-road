@@ -51,16 +51,20 @@ const hasGifts = run => GIFTS.every(k => hasCharm(run, k));
 const lastAct = run => (run.act ?? 1) >= ACTS.length - (hasGifts(run) ? 0 : 1);
 const actSeed = run => `${run.seed}/n${run.night}${(run.act ?? 1) > 1 ? `/a${run.act}` : ''}`; // Chapter 1 keeps the seeds it always had
 
-function newRun(seed, { daily = false, hero = 'moko' } = {}) {
+const masOn = run => HIGHER_MAS.slice(0, run.mas ?? 0); // the Higher Mas twists in play
+const masSum = (run, k) => masOn(run).reduce((a, m) => a + (m[k] ?? 0), 0);
+function newRun(seed, { daily = false, hero = 'moko', mas = 0 } = {}) {
   const H = HEROES[hero];
   const run = {
-    v: 1, seed: String(seed), daily, hero, night: 1, act: 1, hp: H.hp, maxHp: H.hp, gold: 75, score: 0,
+    v: 1, seed: String(seed), daily, hero, mas: daily ? 0 : mas, night: 1, act: 1, hp: H.hp, maxHp: H.hp, gold: 75, score: 0,
     deck: H.deck.map(id => ({ id, up: false })), charms: [H.charm], teas: [],
     stats: { fights: 0, elites: 0, bosses: 0, perfect: 0 }, rareBonus: 0, removeCost: TUNE.price.remove, nextFight: null,
     r: { cards: rng(seed + '/cards'), charms: rng(seed + '/charms') },
     bags: { common: bag(pool('common', hero)), uncommon: bag(pool('uncommon', hero)), rare: bag(pool('rare', hero)),
       charms: bag(Object.keys(CHARMS).filter(k => k !== H.charm && mine(CHARMS[k], hero) && !CHARMS[k].gift)) },
   };
+  run.hp = run.maxHp = Math.round(H.hp * (1 - masSum(run, 'hpCut')));
+  for (const m of masOn(run)) if (m.curse) run.deck.push({ id: m.curse, up: false });
   startAct(run);
   return run;
 }
@@ -76,7 +80,7 @@ function startAct(run) {
   run.map = A.road ? roadMap(A.road) : genMap(run.r.map, A.floors);
   Object.assign(run, { pos: null, floor: 0, fightsTonight: 0, lastEnc: null, fight: null, reward: null, shop: null, event: null, weakRoots: false });
 }
-function addScore(run, pts) { run.score += Math.round(pts * (1 + TUNE.score.nightMult * (run.night - 1))); }
+function addScore(run, pts) { run.score += Math.round(pts * (1 + TUNE.score.nightMult * (run.night - 1)) * (1 + TUNE.score.masMult * (run.mas ?? 0))); }
 
 // ---------- The map: rows of rooms joined by paths that never cross ----------
 function genMap(r, R = ACTS[0].floors) {
@@ -184,8 +188,8 @@ const tarred = e => e.st.tar > 0; // a Tarred jumbie can't gain Guard
 const counterBase = C => C.p.st.ready + C.p.st.chant + (hasCharm(C.run, 'kalindaDrum') ? 3 : 0);
 const counterDmg = (C, e) => dmgCalc(C.p, e, counterBase(C));
 function makeEnemy(C, key, i, scale) {
-  const d = ENEMIES[key], hp = Math.round(ri(C.r, d.hp[0], d.hp[1]) * scale);
-  return { i, key, name: d.name, art: d.art, hp, maxHp: hp, guard: 0, st: ST(), scale, saltX2: !!d.saltX2, phase: 1, step: 0, hist: [], intent: null, dead: false };
+  const d = ENEMIES[key], hp = Math.round(ri(C.r, d.hp[0], d.hp[1]) * scale * (1 + masSum(C.run, C.kind + 'Hp')));
+  return { i, key, name: d.name, art: d.art, hp, maxHp: hp, guard: 0, st: ST(), scale, hit: scale * (1 + masSum(C.run, 'hit')), saltX2: !!d.saltX2, phase: 1, step: 0, hist: [], intent: null, dead: false };
 }
 
 function startFight(run) {
@@ -240,7 +244,7 @@ function intentOf(C, e) {
   if (e.dead || !e.intent) return null;
   const mv = moveOf(e), info = { name: mv.name, count: !!e.counting };
   for (const o of mv.ops) {
-    if (o.dmg != null) { info.dmg = dmgCalc(e, C.p, Math.round(o.dmg * e.scale)); info.hits = o.hits ?? 1; }
+    if (o.dmg != null) { info.dmg = dmgCalc(e, C.p, Math.round(o.dmg * e.hit)); info.hits = o.hits ?? 1; }
     if (o.guard && !tarred(e)) info.guard = o.guard;
     if (o.might || o.debt || o.shield) info.buff = true;
     if ((o.heal && canHeal(C, e)) || o.mend || o.regrow) info.heal = true;
@@ -381,7 +385,7 @@ function startTurn(C) {
 
 // ---------- Cards ----------
 const jouvert = C => C.clock > 0 && C.turn >= C.clock; // the Devil's fight: from then on every card counts as Rhythm
-const allOps = d => [...d.ops, ...(d.rhythm ?? []), ...(d.read ?? [])];
+const allOps = d => [...(d.ops ?? []), ...(d.rhythm ?? []), ...(d.read ?? [])]; // curse cards have no ops
 const aims = ops => ops.some(o => ((o.dmg != null || o.salted || o.shaken || o.burn || o.tar || o.count) && !o.all && !o.random) || o.dmgGuard || o.dmgBoast || o.dmgChant);
 const needsTarget = c => aims(allOps(cardDef(c)));
 function canPlay(C, i) {
@@ -428,7 +432,7 @@ function playCard(C, i, ti) {
 // Ti Bolom serves whoever moves first: a Skill as your first card turns it on the other jumbies, then it runs off.
 function turncoat(C, e) {
   C.log.push({ t: 'turn', e: e.i });
-  for (const t of alive(C)) if (t !== e) hurt(C, t, Math.round(ENEMIES[e.key].turncoat * e.scale));
+  for (const t of alive(C)) if (t !== e) hurt(C, t, Math.round(ENEMIES[e.key].turncoat * e.hit));
   if (!e.dead) { e.hp = 0; afterHp(C, e); }
 }
 // Ready: the jumbie that just attacked you takes Ready + Chant (Salted and Might count, like any hit).
@@ -487,7 +491,7 @@ function enemyOps(C, e, ops) {
   let landed = 0;
   for (const o of ops) {
     if (C.over) return;
-    if (o.dmg != null) for (let h = 0; h < (o.hits ?? 1) && !C.over; h++) landed += hurt(C, P, dmgCalc(e, P, Math.round(o.dmg * e.scale)));
+    if (o.dmg != null) for (let h = 0; h < (o.hits ?? 1) && !C.over; h++) landed += hurt(C, P, dmgCalc(e, P, Math.round(o.dmg * e.hit)));
     if (o.capsize && landed > 0) { P.short = (P.short ?? 0) + o.capsize; C.log.push({ t: 'capsize', n: o.capsize }); }
     for (let n = 0; n < (o.grab ?? o.pull ?? 0); n++) { // the next card you'd draw (or the last one you played)
       const c = (C.draw.length ? C.draw : C.discard).pop();
@@ -593,7 +597,7 @@ function fightWon(C) {
   if (C.p.hp >= C.hpStart) { run.stats.perfect++; addScore(run, TUNE.score.perfect); }
   if (hasCharm(run, 'cocoaTea')) run.hp = Math.min(run.maxHp, run.hp + 5);
   if (hasCharm(run, 'leafGift')) run.hp = Math.min(run.maxHp, run.hp + 4);
-  const g = TUNE.gold[kind], gold = Math.round((ri(run.r.misc, g[0], g[1]) + C.loot) * (hasCharm(run, 'mauby') ? 1.25 : 1)) - C.lost;
+  const g = TUNE.gold[kind], gold = Math.round((ri(run.r.misc, g[0], g[1]) + C.loot) * (hasCharm(run, 'mauby') ? 1.25 : 1) * (1 - masSum(run, 'goldCut'))) - C.lost;
   run.gold = Math.max(0, run.gold + gold);
   const charm = kind === 'elite' ? drawCharm(run) : null;
   if (charm) gainCharm(run, charm);
@@ -632,7 +636,7 @@ function gainCharm(run, k) {
 }
 
 // ---------- Rest, shop, events ----------
-const restHeal = run => (actOf(run).rest.full ? run.maxHp : Math.round(run.maxHp * TUNE.rest) + (hasCharm(run, 'coconut') ? 15 : 0));
+const restHeal = run => (actOf(run).rest.full ? run.maxHp : Math.round(run.maxHp * (TUNE.rest - masSum(run, 'restCut'))) + (hasCharm(run, 'coconut') ? 15 : 0));
 function rest(run) { run.hp = Math.min(run.maxHp, run.hp + restHeal(run)); }
 // Gang Gang Sara's grave, at a Chapter 3 rest stop instead of resting: Sara's Salt, the third gift.
 const graveHere = run => (run.act ?? 1) === 3 && !hasCharm(run, 'saraSalt');

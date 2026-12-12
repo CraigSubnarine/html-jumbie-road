@@ -684,6 +684,33 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check("a tale says so when your bag is full", chooseEvent(ev2, 1).lines[0].startsWith('Your bag is full') && ev2.teas.length === 2);
 }
 
+// --- Higher Mas ---
+{
+  const top = HIGHER_MAS.length, plain = newRun('MAS'), hard = newRun('MAS', { mas: top });
+  check('a plain run has no Higher Mas', plain.mas === 0 && !masOn(plain).length);
+  check('the Daily road is always plain', newRun('MAS', { daily: true, mas: 3 }).mas === 0);
+  check(`Higher Mas ${top}: max HP 10% lower, and Bad Luck in the starting deck`, hard.maxHp === Math.round(HEROES.moko.hp * 0.9) && hard.hp === hard.maxHp
+    && hard.deck.filter(c => c.id === 'badLuck').length === 1 && hard.deck.length === plain.deck.length + 1);
+  const Cu = fightWith(['douen']); hand(Cu, ['badLuck', 'called', 'lured', 'riverCurse']);
+  check("curse cards (no ops) can be lifted and read: none needs a target, none can be played", Cu.hand.every((c, i) => !needsTarget(c) && !canPlay(Cu, i)));
+  check('Higher Mas 5 has no curse yet', !newRun('MAS', { mas: 5 }).deck.some(c => c.id === 'badLuck'));
+  const fightAt = (mas, kind, keys) => { const r = newRun('MASF', { mas }); r.fight = { kind, enemies: keys, n: 0 }; return startFight(r); };
+  const hp = (mas, kind, keys) => fightAt(mas, kind, keys).enemies[0].maxHp;
+  check('Higher Mas 1: strong jumbies have 20% more HP (not everyday ones)', hp(1, 'elite', ['diablesse']) === Math.round(hp(0, 'elite', ['diablesse']) * 1.2) && hp(1, 'fight', ['douen']) === hp(0, 'fight', ['douen']),
+    `${hp(0, 'elite', ['diablesse'])} -> ${hp(1, 'elite', ['diablesse'])}`);
+  check('Higher Mas 3: bosses have 15% more HP', hp(3, 'boss', ['soucouyant']) === Math.round(hp(0, 'boss', ['soucouyant']) * 1.15));
+  check('Higher Mas 5: everyday jumbies have 10% more HP', hp(5, 'fight', ['douen']) === Math.round(hp(0, 'fight', ['douen']) * 1.1));
+  const hitOf = mas => { const C = fightAt(mas, 'fight', ['douen']), e = C.enemies[0]; e.intent = Object.keys(ENEMIES.douen.weights ?? {})[0] ?? e.intent; return intentOf(C, e).dmg; };
+  const h6 = hitOf(6), h7 = hitOf(7);
+  check('Higher Mas 7: jumbies hit 10% harder', h6 > 0 && h7 === Math.round(h6 * 1.1), `${h6} -> ${h7}`);
+  const rest = mas => { const r = newRun('MASR', { mas }); r.maxHp = 100; return restHeal(r); };
+  check('Higher Mas 2: rest heals 20% of max HP, not 30%', rest(0) === 30 && rest(1) === 30 && rest(2) === 20);
+  const goldAt = mas => { const r = newRun('MASG', { mas }); r.fight = { kind: 'fight', enemies: ['douen'], n: 0 }; const C = startFight(r); C.over = 'win'; return fightWon(C).gold; };
+  check('Higher Mas 4: fights pay 25% less gold', goldAt(4) === Math.round(goldAt(3) * 0.75), `${goldAt(3)} -> ${goldAt(4)}`);
+  const sc = mas => { const r = newRun('MASS', { mas }); addScore(r, 100); return r.score; };
+  check('each Higher Mas level is worth 10% more points', sc(0) === 100 && sc(3) === 130 && sc(top) === 180);
+}
+
 // --- Balance: a simple bot plays whole runs ---
 // Bush teas: heal when low, clear statuses or curses when they're there, and everything else at the start of a big fight.
 function botTeas(C) {
@@ -736,8 +763,8 @@ function botTurn(C) {
   enemyTurn(C);
 }
 const RANK = { rare: 3, uncommon: 2, common: 1 };
-function botRun(seed, hero = 'moko') {
-  const run = newRun(seed, { hero }), hpLost = { fight: [], elite: [], boss: [] }, basic = HEROES[hero].deck[0];
+function botRun(seed, hero = 'moko', mas = 0) {
+  const run = newRun(seed, { hero, mas }), hpLost = { fight: [], elite: [], boss: [] }, basic = HEROES[hero].deck[0];
   let cleared = 0; // chapters finished
   const faced = []; // [boss, beaten]
   for (let step = 0; step < 200; step++) {
@@ -798,6 +825,20 @@ for (const hero of Object.keys(HEROES)) {
   console.log(`Chapter 4: ${got4} runs carried the three gifts there (${pc(got4 / Math.max(1, reached(3) * N))} of Chapter 3 wins), ${won4} beat the Devil (${pc(won4 / Math.max(1, got4))}).`);
   // Only about 20 runs in 400 get there, so the band is wider than the others (it catches a Devil nobody beats, or everybody).
   if (got4 >= 15) check('balance: and Chapter 4 in 25% to 75% of the runs that get there', won4 / got4 >= 0.25 && won4 / got4 <= 0.75, pc(won4 / got4));
+}
+
+// Higher Mas: each level should be a step harder, and the top one still beatable. The Moko Jumbie bot on 1 run in 4.
+{
+  const N = Math.floor((Number(process.argv[2]) || 400) / 4);
+  if (N >= 20) {
+    const rates = HIGHER_MAS.map((_, k) => k).concat(HIGHER_MAS.length).map(mas => {
+      let won = 0;
+      for (let s = 0; s < N; s++) won += botRun('BOT' + s, 'moko', mas).cleared >= 1;
+      return won / N;
+    });
+    console.log(`\nHigher Mas, Moko Jumbie bot finishing Chapter 1 (${N} runs each): ${rates.map((x, k) => `${k}: ${(x * 100).toFixed(0)}%`).join(', ')}`);
+    check('balance: the top Higher Mas is much harder than plain, but still beatable', rates.at(-1) >= 0.05 && rates.at(-1) <= rates[0] - 0.15, `${(rates[0] * 100).toFixed(0)}% -> ${(rates.at(-1) * 100).toFixed(0)}%`);
+  }
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall ok');

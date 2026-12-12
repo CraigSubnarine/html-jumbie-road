@@ -203,6 +203,12 @@ async function phone(browser) {
   await idle();
   const counted = await page.evaluate(i => ({ counting: jr.C.enemies[i].counting, teas: jr.C.teas.length, intent: document.querySelector(`#u-${i} .intent`)?.textContent }), foe);
   check('phone: throwing it makes that jumbie count instead of its next move', counted.counting && !counted.teas, JSON.stringify(counted));
+  // A curse card in hand (Higher Mas 6 starts every run with Bad Luck): tapping it once threw an error.
+  const errsC = errors.length;
+  await page.evaluate(() => { const C = jr.C; C.draw.push(...C.hand); C.hand = [{ uid: 950, id: 'badLuck', up: false }, ...C.draw.splice(0, 4)]; render(); });
+  await tap('#hand [data-hand="0"]');
+  const cu = await page.evaluate(() => ({ sel: !!document.querySelector('#hand .card.sel'), tip: document.getElementById('tip').textContent }));
+  check("phone: a curse card in hand lifts and says it can't be played", cu.sel && /Can't be played/.test(cu.tip) && errors.length === errsC, JSON.stringify({ ...cu, errors: errors.slice(errsC) }));
 
   // A whole run to dawn: Chapter 1, midnight, Chapter 2, two o'clock, then Chapter 3, through every kind of room.
   const seenViews = new Set(), shots = new Set(['fight']), chapters = {}, arrivals = [];
@@ -232,6 +238,7 @@ async function phone(browser) {
   check("phone: beating Chapter 1's boss unlocks the Midnight Robber", await page.evaluate(() => JSON.parse(localStorage.getItem('jr-told')).some(k => k === 'soucouyantBeaten' || k === 'horseBeaten')));
   const dawn = await page.evaluate(() => ({ soon: document.querySelector('.soon')?.textContent, gifts: document.querySelectorAll('.gifts li').length, ending: document.querySelector('#stage i')?.textContent === heroOf(jr.run).ending }));
   check("phone: dawn tells the hero's ending, and the three gifts that lead to Chapter 4", /Chapter 4/.test(dawn.soon) && dawn.gifts === 3 && dawn.ending, JSON.stringify(dawn));
+  check('phone: the first win opens Higher Mas 1, and dawn says so', await page.evaluate(() => jr.run.masNew === 1 && /Higher Mas 1 is open/.test(document.getElementById('stage').textContent)));
   await shot('phone-07-dawn.png');
   await tap('[data-action=nextNight]');
   const n2 = await page.evaluate(() => ({ night: jr.run.night, act: jr.run.act, hp: jr.run.hp === jr.run.maxHp, where: document.getElementById('where').textContent }));
@@ -267,12 +274,20 @@ async function phone(browser) {
   await tap('#over [data-action=again]');
   const picks = await page.evaluate(() => [...document.querySelectorAll('#heroes .heroPick:not(:disabled)')].map(b => b.dataset.hero).join());
   check('phone: Play again lets you choose your hero: all four, since the run beat every chapter', (await visible(page, 'heroes')) && picks === 'moko,robber,jab,stick', picks);
+  const mp = await page.evaluate(() => ({ shown: !document.getElementById('masPick').hidden, level: document.querySelector('.masRow b')?.textContent }));
+  check('phone: Choose your mas has the Higher Mas picker, on Plain mas', mp.shown && mp.level === 'Plain mas', JSON.stringify(mp));
+  await tap('#masPick [data-mas="1"]');
+  const mp1 = await page.evaluate(() => ({ level: document.querySelector('.masRow b')?.textContent, says: document.querySelector('#masPick small')?.textContent, more: document.querySelector('#masPick [data-mas="1"]').disabled }));
+  check('phone: the arrow picks Higher Mas 1 and says what it adds (no higher one is open yet)', mp1.level === 'Higher Mas 1' && /20% more HP/.test(mp1.says) && mp1.more, JSON.stringify(mp1));
+  check('phone: the hero screen still fits the width', await fitsWidth());
   await shot('phone-09-heroes.png');
   await tap('#heroes [data-hero=robber]');
   const rt = await page.evaluate(() => ({ state: jr.state, hero: jr.run?.hero, who: document.querySelector('#talkIn .nm')?.textContent, side: document.querySelector('#talkIn .talkbox')?.className }));
   check("phone: the Robber's first run opens with his own story", rt.state === 'talk' && rt.hero === 'robber' && rt.who === 'Anansi', JSON.stringify(rt));
   for (let n = 0; n < 20 && (await page.evaluate(() => jr.state === 'talk')); n++) await tap('#talk');
   check('phone: then the map, on night 1, with his deck', (await view()) === 'map' && (await page.evaluate(() => jr.run.night === 1 && jr.run.score === 0 && jr.run.deck[0].id === 'capGun' && jr.run.charms[0] === 'hat')));
+  check('phone: the run is on Higher Mas 1, shown up top', await page.evaluate(() => jr.run.mas === 1 && document.getElementById('where').textContent.includes('Mas 1')));
+  await page.evaluate(() => localStorage.setItem('jr-masPick', '0')); // the other heroes' checks run plain
   await tap('.node.can');
   await idle();
   const rf = await page.evaluate(() => ({ who: document.querySelector('#u-p .who')?.textContent, boast: document.querySelector('#u-p .st.boast')?.textContent, pips: document.getElementById('rhythm')?.hidden }));

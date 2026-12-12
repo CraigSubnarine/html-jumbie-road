@@ -16,6 +16,7 @@ Play it: https://craigsubnarine.github.io/html-jumbie-road/
 - **Rhythm:** your 3rd card in a turn, and every card after it, triggers that card's Rhythm bonus. Each card rings the next steelpan note.
 - **Salt:** Salted jumbies take 50% more damage. The Soucouyant takes double.
 - **Bush teas and bottles** (the green squares up top, since 2026-12-12): one use each, in a fight on your turn. Tap one to read it, tap it again to use it; the Bag of Rice is thrown at the jumbie you tap. You carry 2 (3 with the Ice Box charm). They drop after about 2 fights in 5, every shop sells 2 (half price at Boysie's Pirogue), and two folk tales give one (the Crossroads, Nine-Night). If one drops into a full bag, the reward screen offers to pour one out for it. Nine kinds: Fever Grass Tea (Heal 12), Shado Beni Tea (clear your Salted, Shaken and Burn), Cerasee (curse cards in your hand are gone for the fight), Ginger Tea (Beats +2), Sea Moss (Might +2 for the fight), Pepper Sauce (Burn 4 to all), Coarse Salt (Salted 3 to all), Bag of Rice (a jumbie skips its next move) and the Garlic String (Guard 12; the design's Washing Blue bottle, renamed because Washing Blue is already a charm).
+- **Higher Mas** (since 2026-12-12): win a run (reach dawn) to open Higher Mas 1, then win at the highest open level to open the next, up to 8. Pick the level with the arrows on Choose your mas; the run shows "Mas N" up top. Each level keeps the twists below it and adds one: 1 strong jumbies +20% HP, 2 rest heals 20% of max HP (not 30%), 3 bosses +15% HP, 4 fights pay 25% less gold, 5 everyday jumbies +10% HP, 6 Bad Luck (a curse) in your starting deck, 7 jumbies hit 10% harder, 8 max HP 10% lower. Each level is worth 10% more points, so one leaderboard still works. The Daily road is always plain. Anyone who had already seen dawn starts with Higher Mas 1 open.
 - Keyboard: number keys pick a card, Enter plays it, arrow keys aim, E ends the turn, Esc pauses.
 
 ## Replay hooks
@@ -24,6 +25,7 @@ Play it: https://craigsubnarine.github.io/html-jumbie-road/
 - Choices after every fight (pick 1 of 3 cards or skip), a shop, card removal, upgrades, charms and bush teas (when to drink or throw them, which to keep).
 - Three chapters a night, each with a boss picked from two (shown on the map), so runs differ at the top too.
 - The true ending: find the three gifts and a fourth chapter opens, with the Devil at the end of it.
+- Higher Mas: 8 harder levels, each opened by winning at the one below.
 - Endless: beat the last chapter and Walk another night, harder each time, with a rising score multiplier.
 - A score, the best run, and two leaderboards: best run and the **Daily road** (the same seed for everyone each day, UTC).
 - A loss tells you how close you were. The run saves at every map step, so it's easy to stop and come back.

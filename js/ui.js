@@ -222,8 +222,26 @@ function newGame(daily, seed) {
   if (heroesOpen().length > 1) return openHeroes();
   startRun('moko');
 }
+// Higher Mas: winning a run (dawn) at the highest open level opens the next. Anyone who has seen dawn has level 1.
+const masOpen = () => Math.min(HIGHER_MAS.length, Math.max(store.get('jr-mas', 0), told.has('dawn') || told.has('trueDawn') ? 1 : 0));
+const masPicked = () => Math.min(store.get('jr-masPick', 0), masOpen());
+function unlockMas() {
+  const n = masOpen();
+  if ((run.mas ?? 0) < n || n >= HIGHER_MAS.length) return 0;
+  store.set('jr-mas', n + 1);
+  return n + 1;
+}
+function drawMas() {
+  const n = masPicked(), open = masOpen(), m = $('masPick');
+  m.hidden = !open || ui.lastDaily; // the Daily road is always plain
+  m.innerHTML = `<div class="masRow"><button data-mas="-1" aria-label="Easier" ${n ? '' : 'disabled'}>&lsaquo;</button><b>${n ? `Higher Mas ${n}` : 'Plain mas'}</b>`
+    + `<button data-mas="1" aria-label="Harder" ${n < open ? '' : 'disabled'}>&rsaquo;</button></div>`
+    + `<small>${n ? `${HIGHER_MAS[n - 1].text}${n > 1 ? ', plus every level below' : ''}. Points +${n * 10}%.` : 'The road as it is.'}`
+    + `${open < HIGHER_MAS.length ? ` Win a run at Higher Mas ${open} to open Higher Mas ${open + 1}.` : ''}</small>`;
+}
 // Choose your mas: every hero, locked ones greyed out with how to unlock them.
 function openHeroes() {
+  drawMas();
   $('heroList').innerHTML = Object.entries(HEROES).map(([k, h]) => {
     const open = heroesOpen().includes(k);
     return `<button class="heroPick" data-hero="${k}" ${open ? '' : 'disabled'}><span class="pic">${ART[h.art]}</span><span class="about">`
@@ -233,7 +251,7 @@ function openHeroes() {
 }
 function startRun(hero) {
   const daily = ui.lastDaily;
-  run = newRun(daily ? dailySeed() : ui.seed ?? Math.random().toString(36).slice(2, 10).toUpperCase(), { daily, hero });
+  run = newRun(daily ? dailySeed() : ui.seed ?? Math.random().toString(36).slice(2, 10).toUpperCase(), { daily, hero, mas: masPicked() });
   if (ui.seed) run.custom = true; // a typed seed could be practised, so it stays off the leaderboard
   ui.seed = null;
   run.path = [];
@@ -264,7 +282,7 @@ function gameOver(won) {
   app.state = 'over';
   $('overTitle').textContent = won ? 'HOME SAFE' : 'THE ROAD ENDS';
   $('overWho').textContent = won ? `${heroOf(run).ending} You walked ${run.night} night${run.night > 1 ? 's' : ''}.` : ui.lossText;
-  $('overScore').textContent = `Score ${score.toLocaleString()}`;
+  $('overScore').textContent = `Score ${score.toLocaleString()}${run.mas ? ` · Higher Mas ${run.mas}` : ''}`;
   $('overBest').textContent = isBest ? 'New best!' : `Best: ${best.toLocaleString()}`;
   $('overRank').textContent = run.custom ? "Seeded runs don't go on the leaderboard." : '';
   $('overSeed').textContent = run.seed;
@@ -324,7 +342,7 @@ function renderHud() {
   $('hpStat').innerHTML = `${ICON.heart}<span>${hp}/${max}</span>`;
   $('goldStat').innerHTML = `${ICON.gold}<span>${run.gold - (C?.lost ?? 0)}</span>`; // gold the jumbies hold is gone till you take it back
   const A = actOf(run);
-  $('where').innerHTML = `<b>Night ${run.night} · Ch ${run.act ?? 1}${run.daily ? ' · Daily' : ''}</b><br>${C?.clock ? (jouvert(C) ? "J'ouvert!" : `J'ouvert in ${C.clock - C.turn}`) : run.floor ? `Floor ${run.floor}/${A.floors + 1}` : A.time} · ${run.score.toLocaleString()} pts`;
+  $('where').innerHTML = `<b>Night ${run.night} · Ch ${run.act ?? 1}${run.mas ? ` · Mas ${run.mas}` : ''}${run.daily ? ' · Daily' : ''}</b><br>${C?.clock ? (jouvert(C) ? "J'ouvert!" : `J'ouvert in ${C.clock - C.turn}`) : run.floor ? `Floor ${run.floor}/${A.floors + 1}` : A.time} · ${run.score.toLocaleString()} pts`;
   $('deckBtn').innerHTML = `${ICON.deck}<span>${run.deck.length}</span>`;
   $('pauseBtn').innerHTML = ICON.pause;
   const teas = C ? C.teas : run.teas ?? [];
@@ -429,6 +447,7 @@ const VIEWS = {
       : 'The Book is shut, the sun comes up and the jumbies flee back into the bush.'} You made it through night ${run.night}.</p>
     <p><i>${heroOf(run).ending}</i></p>
     <p class="gain">Score ${run.score.toLocaleString()}</p>
+    ${run.masNew ? `<p class="gain">Higher Mas ${run.masNew} is open! Pick it on Choose your mas: ${HIGHER_MAS[run.masNew - 1].text.toLowerCase()}.</p>` : ''}
     <div class="stack"><button class="opt primary" data-action="nextNight"><b>Walk another night</b><span style="color:#5a3a10">Full heal. Jumbies are 20% stronger, and every point is worth more.</span></button>
       <button class="opt" data-action="home"><b>Go home</b><span>End the run here and post your score</span></button></div>
     ${won ? '' : `<p class="soon">The Devil is still in the silk cotton tree. Carry all three gifts past the Great House to reach him in <b>Chapter 4</b>:</p>
@@ -797,6 +816,7 @@ async function fightOver(myC) {
     if (run.event) EVENTS[run.event].pages?.forEach(meet); // the Fair Maid's comb
     C = null;
     if (boss) run[lastAct(run) ? 'dawn' : 'midnight'] = true; // on to the next chapter, or dawn after the last one
+    if (run.dawn) run.masNew = unlockMas(); // a win opens the next Higher Mas
     sfx.win();
     if (run.reward.gold) setTimeout(sfx.coin, 450);
     busy = false;
@@ -1065,6 +1085,7 @@ $('ui').addEventListener('click', e => {
   if (b.dataset.board != null) return openBoard(b.dataset.board);
   if (b.dataset.page != null) return openBook(b.dataset.page);
   if (b.dataset.hero) return startRun(b.dataset.hero);
+  if (b.dataset.mas) { store.set('jr-masPick', Math.max(0, Math.min(masOpen(), masPicked() + Number(b.dataset.mas)))); sfx.click(); return drawMas(); }
   const a = b.dataset.action;
   if (a === 'new') newGame(false);
   else if (a === 'daily') newGame(true);
@@ -1129,7 +1150,7 @@ $('game').addEventListener('click', e => {
   if (a === 'leave') { run.room = null; run.shop = null; return render(); }
   if (a === 'chestOk') { run.chest = null; return render(); }
   if (a === 'nextAct') { nextAct(run); Object.assign(run, { midnight: false, toldMidnight: false, path: [], room: null }); jingle([392, 523, 659, 784], 110); render(); return actCard(); }
-  if (a === 'nextNight') { nextNight(run); Object.assign(run, { dawn: false, toldDawn: false, path: [], room: null }); jingle([523, 659, 784, 1047, 1319], 90); render(); return actCard(); }
+  if (a === 'nextNight') { nextNight(run); Object.assign(run, { dawn: false, toldDawn: false, masNew: 0, path: [], room: null }); jingle([523, 659, 784, 1047, 1319], 90); render(); return actCard(); }
   if (a === 'home') return gameOver(true);
 });
 // ---------- Drag a card onto a jumbie (touch or mouse). A tap that doesn't move still lifts the card, as before. ----------

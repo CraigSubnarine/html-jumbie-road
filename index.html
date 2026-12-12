@@ -296,6 +296,12 @@
   .heroPick .pic { flex: none; width: 92px; height: 110px; margin: 0; filter: none; }
   .heroPick .about { display: flex; flex-direction: column; gap: 3px; font-weight: 700; font-size: .9rem; line-height: 1.3; }
   .heroPick b { font: 1.35rem "Lilita One", sans-serif; color: var(--gold); } .heroPick small { color: var(--muted); font-weight: 800; }
+  /* Higher Mas: the level for the next run, above the heroes. */
+  #masPick { margin: 2px auto 4px; max-width: 440px; text-align: center; }
+  .masRow { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .masRow button { min-width: 48px; min-height: 48px; padding: 0; font-size: 1.5rem; line-height: 1; }
+  .masRow b { font: 1.35rem "Lilita One", sans-serif; color: var(--gold); min-width: 160px; }
+  #masPick small { display: block; color: var(--muted); font-weight: 700; font-size: .85rem; line-height: 1.3; margin-top: 4px; }
   .heroPick:disabled { opacity: .5; } .heroPick:disabled .pic { filter: brightness(0) opacity(.6); }
   .soon { color: var(--muted) !important; font-size: .9rem; margin-top: 14px; }
   ul.gifts { list-style: none; padding: 8px 12px; margin: 6px auto 0; max-width: 420px; background: rgb(20 14 40 / .85); border-radius: 12px; position: relative; text-align: left; font-size: .85rem; color: var(--muted); }
@@ -419,6 +425,7 @@
       <li>Finish Chapter 1 to unlock the <b>Midnight Robber</b>. His <b>Boast</b> builds up, and at 5 his next attack pays out: double damage, and every jumbie Shaken.</li>
       <li>After each fight, add a card to your deck (or skip). Rest or practise at <b>Tantie's Porch</b>, shop at <b>the Parlour</b>, and <b>?</b> is a folk tale.</li>
       <li><b>Bush teas and bottles</b> (the green squares up top) are one use each, in a fight on your turn: tap one to read it, then tap it again to use it (throw a Bag of Rice by tapping a jumbie). You carry 2. They drop after some fights, and shops sell them.</li>
+      <li><b>Higher Mas:</b> win a run (reach dawn) to open Higher Mas 1, a harder road, and win that to open the next, up to 8. Pick the level on Choose your mas. Each level keeps the twists below it, adds one more, and is worth 10% more points. The Daily road is always plain.</li>
       <li>Your run saves at every step on the map. A fight you leave starts again from its first turn.</li>
       <li>Keyboard: number keys pick a card, Enter plays it, arrow keys aim, E ends your turn.</li>
     </ol>
@@ -459,6 +466,7 @@
 
   <section class="screen wide" id="heroes" hidden>
     <h2>CHOOSE YOUR MAS</h2>
+    <div id="masPick" hidden></div>
     <div id="heroList"></div>
     <button data-action="back">Back</button>
   </section>

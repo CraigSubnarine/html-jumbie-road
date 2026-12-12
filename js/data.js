@@ -1126,6 +1126,21 @@ const FOLKLORE = {
 };
 
 // Map, rewards, shop and score tuning.
+// Higher Mas: harder levels, each unlocked by winning a run (reaching dawn) at the one below. Each level keeps every
+// twist below it and adds its own. Keys: <kind>Hp (more jumbie HP in fights of that kind: fight, elite, boss), hit
+// (jumbies hit harder), restCut (rest heals this much less of your max HP), goldCut (less gold from fights), curse (a
+// card in your starting deck), hpCut (less max HP). The Daily road is always plain.
+const HIGHER_MAS = [
+  { text: 'Strong jumbies have 20% more HP', eliteHp: 0.2 },
+  { text: 'Rest stops heal 20% of your max HP, not 30%', restCut: 0.1 },
+  { text: 'Bosses have 15% more HP', bossHp: 0.15 },
+  { text: 'Fights pay 25% less gold', goldCut: 0.25 },
+  { text: 'Everyday jumbies have 10% more HP', fightHp: 0.1 },
+  { text: 'You start with Bad Luck (a curse) in your deck', curse: 'badLuck' },
+  { text: 'Every jumbie hits 10% harder', hit: 0.1 },
+  { text: 'Your max HP is 10% lower', hpCut: 0.1 },
+];
+
 const TUNE = {
   mapCols: 4, mapPaths: 4,
   // Room odds on the free rows (row 0 is always a fight, the middle row a chest, the last row a rest).
@@ -1137,5 +1152,5 @@ const TUNE = {
   tea: { carry: 2, drop: 0.4 }, // bush teas you can carry, and the chance one drops after a fight
   rest: 0.3, // share of max HP healed
   nightScale: 0.2, // enemy HP and damage +20% for each night after the first
-  score: { floor: 10, fight: 25, elite: 75, boss: 400, perfect: 15, nightMult: 0.5 },
+  score: { floor: 10, fight: 25, elite: 75, boss: 400, perfect: 15, nightMult: 0.5, masMult: 0.1 }, // each Higher Mas level: points +10%
 };
