@@ -27,6 +27,8 @@ const PICK = {
   riposte: 'riposte', sing: 'sing', ring: 'boxing-ring', whirl: 'whirlwind', knockout: 'knockout', queen: 'queen-crown',
   // The three gifts
   leafGift: 'falling-leaf', comb: 'comb', powder: 'powder-bag',
+  // Bush teas and bottles
+  teapot: 'teapot-leaves', mug: 'coffee-mug', jar: 'mason-jar', pepper: 'chili-pepper', garlic: 'garlic', cooler: 'cooler',
 };
 
 const authors = new Set(), out = {};

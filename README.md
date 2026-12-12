@@ -15,12 +15,13 @@ Play it: https://craigsubnarine.github.io/html-jumbie-road/
 - A boss's minions (the Lusca's Hands, the Whooping Boy once he falls off the horse, the Devil's roots) stand in front of it: while one stands, cards can't be aimed at the boss. Cards that hit every jumbie still reach it. The Soucouyant's skin lies on the road and doesn't guard her.
 - **Rhythm:** your 3rd card in a turn, and every card after it, triggers that card's Rhythm bonus. Each card rings the next steelpan note.
 - **Salt:** Salted jumbies take 50% more damage. The Soucouyant takes double.
+- **Bush teas and bottles** (the green squares up top, since 2026-12-12): one use each, in a fight on your turn. Tap one to read it, tap it again to use it; the Bag of Rice is thrown at the jumbie you tap. You carry 2 (3 with the Ice Box charm). They drop after about 2 fights in 5, every shop sells 2 (half price at Boysie's Pirogue), and two folk tales give one (the Crossroads, Nine-Night). If one drops into a full bag, the reward screen offers to pour one out for it. Nine kinds: Fever Grass Tea (Heal 12), Shado Beni Tea (clear your Salted, Shaken and Burn), Cerasee (curse cards in your hand are gone for the fight), Ginger Tea (Beats +2), Sea Moss (Might +2 for the fight), Pepper Sauce (Burn 4 to all), Coarse Salt (Salted 3 to all), Bag of Rice (a jumbie skips its next move) and the Garlic String (Guard 12; the design's Washing Blue bottle, renamed because Washing Blue is already a charm).
 - Keyboard: number keys pick a card, Enter plays it, arrow keys aim, E ends the turn, Esc pauses.
 
 ## Replay hooks
 
 - Seeded runs: the pause menu and the end screen show the run's seed, and **Play a seed** on the menu replays one (same map, bosses, fights and card offers for the same choices; typed seeds stay off the leaderboard so a known seed can't be practised for a high score). A new map, encounters and card offers every run, with fair randomness ("marble bags", rarity rolled first, a rare chance that creeps up).
-- Choices after every fight (pick 1 of 3 cards or skip), a shop, card removal, upgrades and 12 charms.
+- Choices after every fight (pick 1 of 3 cards or skip), a shop, card removal, upgrades, charms and bush teas (when to drink or throw them, which to keep).
 - Three chapters a night, each with a boss picked from two (shown on the map), so runs differ at the top too.
 - The true ending: find the three gifts and a fourth chapter opens, with the Devil at the end of it.
 - Endless: beat the last chapter and Walk another night, harder each time, with a rising score multiplier.

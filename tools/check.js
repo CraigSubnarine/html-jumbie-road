@@ -28,9 +28,9 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
 
 // --- Every card and power has an icon (a missing one crashed the fight screen) ---
 {
-  const missing = [...Object.entries(CARDS), ...Object.entries(POWERS)].filter(([, d]) => !ICON[d.icon] && !PIC[d.icon]).map(([k]) => k);
+  const missing = [...Object.entries(CARDS), ...Object.entries(POWERS), ...Object.entries(CHARMS), ...Object.entries(TEAS)].filter(([, d]) => !ICON[d.icon] && !PIC[d.icon]).map(([k]) => k);
   const unpowered = Object.values(CARDS).flatMap(d => d.ops ?? []).filter(o => o.power && !POWERS[o.power[0]]).map(o => o.power[0]);
-  check('every card and power has an icon', !missing.length, missing.join(' '));
+  check('every card, power, charm and bush tea has an icon', !missing.length, missing.join(' '));
   check('every power card has a power entry', !unpowered.length, unpowered.join(' '));
 }
 
@@ -614,8 +614,90 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check('every chapter after the first has its arrival screen and scene', ACTS.slice(1).every(A => A.arrive && STORY[A.scene] && A.start));
 }
 
+// --- Bush teas and bottles ---
+{
+  const tea = (keys, k) => { const C = fightWith(keys); C.teas = [k]; return C; };
+  const A = tea(['douen'], 'feverGrass'); A.p.hp = 20;
+  check('Fever Grass Tea: Heal 12, and it is gone once drunk', useTea(A, 0) && A.p.hp === 32 && !A.teas.length && A.log.some(l => l.t === 'heal' && l.n === 12));
+  check('no tea, no drink', !useTea(A, 0));
+  const B = tea(['douen'], 'shadoBeni'); Object.assign(B.p.st, { salted: 2, shaken: 1, burn: 3, might: 1 });
+  useTea(B, 0);
+  check('Shado Beni Tea clears your Salted, Shaken and Burn (not your Might)', !B.p.st.salted && !B.p.st.shaken && !B.p.st.burn && B.p.st.might === 1);
+  const Ce = tea(['douen'], 'cerasee'); hand(Ce, ['badLuck', 'kick', 'called']);
+  useTea(Ce, 0);
+  check('Cerasee: the curse cards in your hand are gone for the fight', Ce.hand.length === 1 && Ce.faded.filter(c => CARDS[c.id].type === 'curse').length === 2);
+  const Gi = tea(['douen'], 'ginger'), b0 = Gi.p.beats; useTea(Gi, 0);
+  check('Ginger Tea: Beats +2, and it costs no Beats', Gi.p.beats === b0 + 2);
+  const Pe = tea(['douen', 'douen'], 'pepper'); useTea(Pe, 0);
+  check('Pepper Sauce: Burn 4 on every jumbie', Pe.enemies.every(e => e.st.burn === 4));
+  const R = tea(['douen', 'douen'], 'riceBag'), [, d2] = R.enemies;
+  useTea(R, 0, 1);
+  check('Bag of Rice: the jumbie you throw it at counts instead of its next move, and gets no Might', d2.counting && intentOf(R, d2).count && !d2.st.might && !R.enemies[0].counting);
+  const Rg = tea(['lusca', 'tentacle', 'tentacle'], 'riceBag'); useTea(Rg, 0, 0);
+  check('a Bag of Rice thrown at a guarded boss lands on a minion in front', !Rg.enemies[0].counting && Rg.enemies.some(e => e.counting));
+  const W = tea(['douen'], 'garlic'); useTea(W, 0);
+  check('Garlic String: Guard 12', W.p.guard === 12);
+  const E = tea(['douen'], 'ginger'); E.phase = 'enemy';
+  check("teas are for your turn only", !useTea(E, 0) && E.teas.length === 1);
+
+  const run = newRun('TEA');
+  check('a new run starts with an empty bag', Array.isArray(run.teas) && !run.teas.length);
+  check('you carry 2 bush teas', gainTea(run, 'ginger') && gainTea(run, 'pepper') && !gainTea(run, 'garlic') && run.teas.length === 2);
+  gainCharm(run, 'iceBox');
+  check('the Ice Box carries 1 more', gainTea(run, 'garlic') && !gainTea(run, 'seaMoss') && run.teas.length === 3);
+  const old = newRun('OLD'); delete old.teas;
+  check('a run saved before bush teas can still get one', gainTea(old, 'ginger') && old.teas.length === 1);
+
+  // The fight uses its own copy; the run keeps what's left once you win.
+  const r2 = newRun('TEA2'); r2.teas = ['ginger', 'pepper'];
+  r2.fight = { kind: 'fight', enemies: ['douen'], n: 0 };
+  const F2 = startFight(r2); useTea(F2, 0);
+  check('drinking in a fight leaves the run alone until the fight is won', r2.teas.length === 2 && F2.teas.length === 1);
+  F2.enemies[0].hp = 0; F2.enemies[0].dead = true; F2.over = 'win';
+  const rw = fightWon(F2);
+  check('after the fight the run keeps the teas you did not use', r2.teas[0] === 'pepper' && r2.teas.length === (rw.teaGot ? 2 : 1));
+  let drops = 0, full = null;
+  for (let s = 0; s < 200; s++) {
+    const r3 = newRun('DROP' + s); r3.teas = ['ginger', 'pepper'];
+    r3.fight = { kind: 'fight', enemies: ['douen'], n: 0 };
+    const F3 = startFight(r3); F3.over = 'win';
+    const w = fightWon(F3);
+    if (w.tea) { drops++; full ??= r3; }
+  }
+  check('a bush tea drops after about 2 fights in 5', drops >= 60 && drops <= 100, `${drops}/200`);
+  check('a tea that drops into a full bag waits on the reward screen', full && !full.reward.teaGot && full.teas.length === 2);
+  const dropped = full.reward.tea;
+  check('pour one out to take it', swapTea(full, 0) && full.teas[0] === dropped && full.reward.teaGot && !swapTea(full, 1));
+
+  const s1 = newRun('SHOP'); s1.gold = 500; makeShop(s1);
+  check('a shop sells 2 bush teas', s1.shop.teas.length === 2 && s1.shop.teas.every(t => TEAS[t.k] && t.price >= 45 && t.price <= 60));
+  check('buy one', buyTea(s1, 0) && s1.teas.length === 1 && s1.gold === 500 - s1.shop.teas[0].price && !buyTea(s1, 0));
+  s1.teas = ['ginger', 'ginger'];
+  check("a full bag can't buy one", !buyTea(s1, 1) && !s1.shop.teas[1].sold);
+  const s2 = newRun('SHOP'); s2.act = 2; makeShop(s2);
+  check("Boysie's bush tea is cheap (half price)", s2.shop.teas.every(t => t.price <= 30));
+
+  const ev = newRun('EV'); ev.event = 'crossroads';
+  const res = chooseEvent(ev, 2);
+  check('the Crossroads: keep a Bag of Rice', ev.teas[0] === 'riceBag' && res.lines[0] === 'Got Bag of Rice.');
+  const ev2 = newRun('EV'); ev2.teas = ['ginger', 'ginger']; ev2.event = 'wake';
+  check("a tale says so when your bag is full", chooseEvent(ev2, 1).lines[0].startsWith('Your bag is full') && ev2.teas.length === 2);
+}
+
 // --- Balance: a simple bot plays whole runs ---
+// Bush teas: heal when low, clear statuses or curses when they're there, and everything else at the start of a big fight.
+function botTeas(C) {
+  const big = C.kind !== 'fight', low = C.p.hp < C.p.maxHp * 0.4;
+  for (let i = C.teas.length - 1; i >= 0 && !C.over; i--) {
+    const k = C.teas[i];
+    const use = k === 'feverGrass' ? C.p.maxHp - C.p.hp >= 12 && (low || big) : k === 'shadoBeni' ? C.p.st.salted + C.p.st.shaken + C.p.st.burn >= 3
+      : k === 'cerasee' ? C.hand.some(c => cardDef(c).type === 'curse') : big || low;
+    const hit = e => intentOf(C, e)?.dmg ?? 0, hardest = targets(C).reduce((a, e) => (hit(e) > hit(a) ? e : a));
+    if (use) useTea(C, i, hardest.i);
+  }
+}
 function botTurn(C) {
+  botTeas(C);
   for (let k = 0; k < 20 && !C.over && C.phase === 'player'; k++) {
     const incoming = alive(C).reduce((a, e) => { const i = intentOf(C, e); return a + (i?.dmg ? i.dmg * i.hits : 0); }, 0);
     const target = targets(C).reduce((a, e) => (e.hp + e.guard < a.hp + a.guard ? e : a));
@@ -679,6 +761,7 @@ function botRun(seed, hero = 'moko') {
       buyRemove(run, run.deck.findIndex(c => c.id === basic));
       const i = run.shop.cards.findIndex(c => CARDS[c.id].rarity !== 'common' && c.price <= run.gold);
       if (i >= 0) buyCard(run, i);
+      buyTea(run, 0); buyTea(run, 1);
     } else if (type === 'event') {
       const res = chooseEvent(run, 0) ?? chooseEvent(run, 1);
       if (res?.pending === 'remove') removeCard(run, run.deck.findIndex(c => c.id === basic));

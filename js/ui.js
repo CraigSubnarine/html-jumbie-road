@@ -110,7 +110,7 @@ let seen = 0;       // how much of C.log has been animated
 let busy = false;   // an animation or the jumbies' turn is playing: ignore game input
 let sel = null;     // the lifted card in your hand
 let aim = 0;        // the jumbie that Enter plays on (keyboard)
-const ui = { info: null, newPages: [], result: null, pick: null, pickSel: null, kb: false, board: '', lastDaily: false, lossText: '' };
+const ui = { tea: null, info: null, newPages: [], result: null, pick: null, pickSel: null, kb: false, board: '', lastDaily: false, lossText: '' };
 const T = ms => ms * (settings.fast ? 0.5 : 1) * (window.jrSpeed ?? 1); // jrSpeed: the playtest runs animations fast
 const wait = ms => new Promise(res => setTimeout(res, T(ms)));
 // Waits, then holds while the game is paused or a deck is open. False if this fight has ended or been left meanwhile.
@@ -199,6 +199,7 @@ function placeTip(html, el, below = false) {
 }
 function fightTip() {
   if (!C || C.over || C.phase !== 'player' || drag?.ghost) return placeTip(null);
+  if (ui.tea != null && C.teas[ui.tea]) return placeTip(teaTip(C.teas[ui.tea], true), document.querySelector(`[data-tea="${ui.tea}"]`), true);
   if (sel != null) return placeTip(cardTip(), document.querySelector('#hand .card.sel'));
   placeTip(ui.info?.html, ui.info && document.querySelector(`#u-${ui.info.at} .intent`));
 }
@@ -326,6 +327,9 @@ function renderHud() {
   $('where').innerHTML = `<b>Night ${run.night} · Ch ${run.act ?? 1}${run.daily ? ' · Daily' : ''}</b><br>${C?.clock ? (jouvert(C) ? "J'ouvert!" : `J'ouvert in ${C.clock - C.turn}`) : run.floor ? `Floor ${run.floor}/${A.floors + 1}` : A.time} · ${run.score.toLocaleString()} pts`;
   $('deckBtn').innerHTML = `${ICON.deck}<span>${run.deck.length}</span>`;
   $('pauseBtn').innerHTML = ICON.pause;
+  const teas = C ? C.teas : run.teas ?? [];
+  $('teas').innerHTML = teas.map((k, i) => `<button class="tea ${C && ui.tea === i ? 'sel' : ''}" data-tea="${i}" aria-label="${TEAS[k].name}">${pic(TEAS[k].icon)}</button>`).join('')
+    + '<i class="tea empty"></i>'.repeat(Math.max(0, teaRoom(run) - teas.length));
   $('charms').innerHTML = run.charms.map(k => `<button class="charm" data-charm="${k}" aria-label="${CHARMS[k].name}">${pic(CHARMS[k].icon)}</button>`).join('');
   ambience();
 }
@@ -337,7 +341,8 @@ const VIEWS = {
     <div id="mapScroll"><div id="mapInner"></div></div></div>`,
 
   fight: () => {
-    const c = sel != null ? C.hand[sel] : null, aiming = c && needsTarget(c) && canPlay(C, sel);
+    const c = sel != null ? C.hand[sel] : null, t = ui.tea != null && C.teas[ui.tea];
+    const aiming = (c && needsTarget(c) && canPlay(C, sel)) || (t && teaAims(t) && C.phase === 'player');
     const many = targets(C).length > 1, front = e => guardsBoss(C, e); // a boss's minions stand in front of it
     return `<div id="field">${unitHtml(C.p)}<div class="foes">${[...C.enemies].sort((a, b) => front(b) - front(a)).map(e => unitHtml(e, aiming, ui.kb && aiming && many && e.i === aim)).join('')}</div></div>
       <div id="bottom"><div id="ctl">
@@ -357,6 +362,7 @@ const VIEWS = {
       <h2>${!rw ? 'Old knowledge' : rw.kind === 'boss' ? `The ${ENEMIES[bossOf(run)].name} falls!` : 'Victory!'}</h2>
       ${rw ? `<p class="gain">${ICON.gold} ${rw.gold < 0 ? '' : '+'}${rw.gold} gold</p>${rw.lost ? `<p>The imps got away with ${rw.lost} of your gold.</p>` : ''}` : '<p>The roots whisper. Learn one of these:</p>'}
       ${charm ? `<p class="gain">${pic(charm.icon)} ${charm.name}: ${chips(charm.text)}</p>` : ''}
+      ${rw?.tea ? teaReward(rw) : ''}
       ${rw ? '<p>Add a card to your deck:</p>' : ''}
       <div class="cards">${ids.map(id => cardHtml({ id, up: false }, { attr: `data-take="${id}"`, cls: 'big' })).join('')}</div>
       <button data-action="skip">Skip</button></div>`;
@@ -392,6 +398,7 @@ const VIEWS = {
       <div class="cards">${s.cards.map((w, i) => `<div class="ware ${w.sold ? 'sold' : ''}">${cardHtml({ id: w.id, up: false }, { attr: `data-buy="${i}" ${w.sold ? 'disabled' : ''}`, cls: 'big' })}
         <span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : `${ICON.gold}${w.price}`}</span></div>`).join('')}</div>
       <div class="stack">${s.charms.map((w, i) => { const ch = CHARMS[w.key]; return `<button class="charmware ${w.sold ? 'sold' : ''}" data-buycharm="${i}" ${w.sold ? 'disabled' : ''}>${pic(ch.icon)}<div><b>${ch.name}</b><span>${chips(ch.text)}</span></div><span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : ICON.gold + w.price}</span></button>`; }).join('')}
+        ${(s.teas ?? []).map((w, i) => { const t = TEAS[w.k]; return `<button class="charmware teaware ${w.sold ? 'sold' : ''}" data-buytea="${i}" ${w.sold ? 'disabled' : ''}>${pic(t.icon)}<div><b>${t.name}</b><span>${chips(t.text)}</span></div><span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : ICON.gold + w.price}</span></button>`; }).join('')}
         <button data-action="shopRemove" ${s.removed ? 'disabled' : ''}>${s.removed ? 'Card removed' : `Remove a card · ${run.removeCost} gold`}</button>
         <button class="primary" data-action="leave">Leave</button></div></div>`;
   },
@@ -428,6 +435,12 @@ const VIEWS = {
       <ul class="gifts">${GIFTS.map(k => `<li class="${hasCharm(run, k) ? 'got' : ''}">${hasCharm(run, k) ? '&#10003;' : '&middot;'} <b>${CHARMS[k].name}</b>: ${CHARMS[k].where}</li>`).join('')}</ul>`}</div>`; },
 };
 
+// A bush tea after a fight: in your bag, or (bag full) pour one out to take it.
+function teaReward(rw) {
+  const t = TEAS[rw.tea], what = `${pic(t.icon)} ${t.name}: ${chips(t.text)}`;
+  return `<p class="gain">${what}</p>${rw.teaGot ? '' : `<p>Your bag is full. Pour one out to take it?</p>
+    <div class="stack">${run.teas.map((k, i) => `<button data-swap="${i}">Pour out ${TEAS[k].name}</button>`).join('')}</div>`}`;
+}
 function unitHtml(u, aiming = false, aimed = false) {
   const p = u.isPlayer, d = !p && ENEMIES[u.key];
   const cls = ['unit', p ? 'hero' : '', d?.elite ? 'elite' : '', d?.boss ? 'boss' : '', d?.flat ? 'flat' : '', u.dead ? 'dead' : '', aiming && !u.dead && !p ? (guarded(C, u) ? 'walled' : 'target') : '', aimed ? 'aim' : ''].join(' ');
@@ -494,6 +507,11 @@ function unitTip(u) {
         + (ENEMIES[u.key].tear && C.written.length ? `<br>In the Book: <b>${C.written.map(id => CARDS[id].name).join(', ')}</b>. ${Math.max(0, ENEMIES[u.key].tear - C.pageDmg)} more damage this turn tears a page out.` : ''))
     + kwHtml(`${has} ${next}`);
 }
+function teaTip(k, now) {
+  const t = TEAS[k], how = !now ? 'Use it in a fight, on your turn.' : teaAims(k) && targets(C).length > 1 ? 'Tap a jumbie to throw it at.' : `Tap it again to ${t.use} it.`;
+  return `<b>${t.name}</b><br>${chips(t.text)}<span class="why">${how}</span><i>${t.lore}</i>`;
+}
+const teaHint = () => hint('tea', 'A bush tea! It sits in the green squares up top. In a fight, tap it, then tap it again to use it.');
 function cardTip() {
   const c = C.hand[sel], d = cardDef(c);
   const why = d.unplayable ? "Can't be played." : C.written.includes(c.id) ? 'Written in the Book: tear the page out first.' : d.cost > C.p.beats ? `Not enough Beats.${c.jinx ? ' Bad Luck: it costs 1 more this turn.' : ''}`
@@ -618,6 +636,7 @@ function flushLog() {
     else if (L.t === 'crack') { if (L.n >= 2) banner(L.n >= 3 ? 'CRACK! CRACK! CRACK!' : 'Crack! Crack!'); sfx.rhythm(); buzz(15); }
     else if (L.t === 'rob') { pop(el, `+${L.gold} gold`, 'st gold', k + 1); later(sfx.coin); }
     else if (L.t === 'heal') pop(el, `+${L.n}`, 'heal', k);
+    else if (L.t === 'tea') { banner(TEAS[L.k].name); jingle([523, 784, 1047], 70); buzz(20); }
     else if (L.t === 'hit') {
       const mine = L.to === 'p', big = L.lost >= (mine ? 10 : 15);
       if (!L.lost) { pop(el, 'Blocked', 'blk', k); burst(el, 'circle3', '#8ac0ff', 110, k); later(sfx.block); continue; }
@@ -662,6 +681,7 @@ function beginFight() {
   sel = null;
   busy = false;
   ui.info = null;
+  ui.tea = null;
   aim = targets(C)[0].i;
   for (const e of C.enemies) meet(ENEMIES[e.key].page ?? e.key);
   const lead = C.kind !== 'fight' && C.enemies[0].key, scene = lead && STORY[lead] && !told.has(lead);
@@ -683,6 +703,7 @@ function select(i) {
   if (sel === i) return playSelected(false);
   sel = i;
   ui.info = null;
+  ui.tea = null;
   if (needsTarget(C.hand[i]) && !targets(C).includes(C.enemies[aim])) aim = targets(C)[0].i;
   sfx.lift();
   render();
@@ -709,6 +730,7 @@ async function play(i, ti, fromRect) {
   if (!playCard(C, i, ti)) return;
   busy = true;
   sel = null;
+  ui.tea = null;
   ui.info = null;
   const L = C.log.findLast(l => l.t === 'play');
   const to = L.target != null ? unitEl(L.target) : allOps(cardDef(c)).some(o => o.all || o.random) ? $('field') : unitEl('p');
@@ -734,6 +756,7 @@ async function endPlayerTurn() {
   busy = true;
   sel = null;
   ui.info = null;
+  ui.tea = null;
   const left = [...document.querySelectorAll('#hand .card')].map((el, k) => [C.hand[k], el.getBoundingClientRect()]);
   endTurn(C);
   render();
@@ -770,6 +793,7 @@ async function fightOver(myC) {
       if (heroesOpen().length > was) ui.unlocked = HEROES[heroesOpen().at(-1)].name;
     }
     fightWon(myC);
+    if (run.reward.teaGot) teaHint();
     if (run.event) EVENTS[run.event].pages?.forEach(meet); // the Fair Maid's comb
     C = null;
     if (boss) run[lastAct(run) ? 'dawn' : 'midnight'] = true; // on to the next chapter, or dawn after the last one
@@ -836,11 +860,37 @@ function buy(kind, i) {
   const w = run.shop[kind][i];
   if (!w || w.sold) return;
   if (run.gold < w.price) { buzz(30); return toast("You don't have enough gold."); }
-  if (kind === 'cards' ? buyCard(run, i) : buyCharm(run, i)) {
+  if (kind === 'teas' && (run.teas ?? []).length >= teaRoom(run)) { buzz(30); return toast('Your bag is full. Use a bush tea in a fight first.'); }
+  if (kind === 'cards' ? buyCard(run, i) : kind === 'teas' ? buyTea(run, i) : buyCharm(run, i)) {
     sfx.coin();
-    toast(`Bought <b>${kind === 'cards' ? CARDS[w.id].name : CHARMS[w.key].name}</b>.`);
+    toast(`Bought <b>${kind === 'cards' ? CARDS[w.id].name : kind === 'teas' ? TEAS[w.k].name : CHARMS[w.key].name}</b>.`);
+    if (kind === 'teas') teaHint();
     render();
   }
+}
+// Bush teas (the green squares up top): tap one to read it, then again to use it. The Bag of Rice is thrown at the
+// jumbie you tap. Outside a fight, a tap just says what it does.
+function tapTea(i) {
+  const k = (C ? C.teas : run.teas ?? [])[i];
+  if (!k) return;
+  const now = C && !busy && C.phase === 'player' && !C.over;
+  if (!now) { placeTip(teaTip(k, false), document.querySelector(`[data-tea="${i}"]`), true); tipTimer = setTimeout(() => placeTip(null), 3500); return; }
+  if (ui.tea === i) {
+    if (!teaAims(k) || targets(C).length === 1) return drinkTea(i, targets(C)[0].i);
+    buzz(30); return restart($('tip'), 'hit'); // more than one jumbie: tap the one you mean
+  }
+  Object.assign(ui, { tea: i, info: null });
+  sel = null;
+  sfx.lift();
+  render();
+}
+function drinkTea(i, ti) {
+  const myC = C;
+  if (busy || !useTea(C, i, ti)) return;
+  ui.tea = null;
+  render();
+  flushLog();
+  if (C.over) fightOver(myC);
 }
 function openDeck(which) {
   const list = which === 'deck' ? run.deck : which === 'draw' ? [...C.draw].sort((a, b) => cardDef(a).name.localeCompare(cardDef(b).name)) : C.discard;
@@ -1040,7 +1090,8 @@ $('game').addEventListener('click', e => {
   if (app.state !== 'run') return;
   const b = e.target.closest('button');
   if (!b) {
-    if (C && e.target.closest('#field') && sel != null) { // tapping the open field plays a card that needs no target
+    if (C && ui.tea != null) { ui.tea = null; render(); } // tapping away puts the tea down
+    else if (C && e.target.closest('#field') && sel != null) { // tapping the open field plays a card that needs no target
       if (!needsTarget(C.hand[sel])) return playSelected(false);
       sel = null;
       render();
@@ -1050,6 +1101,7 @@ $('game').addEventListener('click', e => {
   const d = b.dataset, a = d.action;
   if (a === 'pause') return pauseGame();
   if (a === 'deck') return openDeck('deck');
+  if (d.tea != null) return tapTea(Number(d.tea));
   if (d.charm) { const ch = CHARMS[d.charm]; placeTip(`<b>${ch.name}</b><br>${chips(ch.text)}`, b, true); tipTimer = setTimeout(() => placeTip(null), 3500); return; }
   if (C) {
     if (d.hand != null) return select(Number(d.hand));
@@ -1060,6 +1112,8 @@ $('game').addEventListener('click', e => {
   }
   if (d.node) return goNode(Number(d.node));
   if (d.take) return takeReward(d.take);
+  if (d.swap != null) { if (swapTea(run, Number(d.swap))) { sfx.pan(4); toast(`<b>${TEAS[run.reward.tea].name}</b> is in your bag.`); teaHint(); render(); } return; }
+  if (d.buytea != null) return buy('teas', Number(d.buytea));
   if (d.opt) return chooseOption(Number(d.opt));
   if (d.buy) return buy('cards', Number(d.buy));
   if (d.buycharm) return buy('charms', Number(d.buycharm));
@@ -1157,6 +1211,8 @@ function walled(boss) {
 function tapUnit(key) {
   if (busy) return;
   const u = key === 'p' ? C.p : C.enemies[Number(key)];
+  if (ui.tea != null && C.phase === 'player' && !u.isPlayer && !u.dead && teaAims(C.teas[ui.tea])) return guarded(C, u) ? walled(u) : drinkTea(ui.tea, u.i);
+  ui.tea = null;
   if (sel != null && !busy && C.phase === 'player' && canPlay(C, sel)) {
     if (needsTarget(C.hand[sel]) && !u.isPlayer && guarded(C, u)) return walled(u);
     if (!u.isPlayer && !u.dead) return playSelected(false, needsTarget(C.hand[sel]) ? u.i : null);

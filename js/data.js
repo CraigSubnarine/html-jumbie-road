@@ -143,7 +143,7 @@ const CARDS = {
   riverCurse:{ name: "River's Grudge", rarity: 'curse', type: 'curse', cost: null, icon: 'wave', unplayable: true, text: 'Unplayable\nStays in your deck' },
   called:    { name: 'Called', rarity: 'status', type: 'curse', cost: null, icon: 'tale', unplayable: true, text: 'Unplayable\nGone after the fight' },
   badLuck:   { name: 'Bad Luck', rarity: 'curse', type: 'curse', cost: null, icon: 'eye', unplayable: true, text: 'Unplayable\nStays in your deck' },
-  rice:      { name: 'Throw Rice', rarity: 'status', type: 'skill', cost: 0, icon: 'rice', fade: true, ops: [{ count: 1 }], text: 'It skips a move\nMight +2\nFade' },
+  rice:      { name: 'Throw Rice', rarity: 'status', type: 'skill', cost: 0, icon: 'rice', fade: true, ops: [{ count: 1, angers: 2 }], text: 'It skips a move\nMight +2\nFade' },
 };
 
 // Lasting effects from power cards. n = their strength (stacks if played twice).
@@ -208,10 +208,28 @@ const CHARMS = {
   kalindaDrum: { name: 'Kalinda Drum', hero: 'stick', icon: 'drum', text: 'Your counters deal 3 more' },
   gayelleRing: { name: 'Gayelle Ring', hero: 'stick', icon: 'ring', text: 'Each counter: Guard 2' },
   feather:  { name: 'Chickcharney Feather', icon: 'feather', text: 'Rare cards turn up more often' },
+  iceBox:   { name: 'Ice Box', icon: 'cooler', text: 'Carry 1 more bush tea' },
   // The three gifts (`gift`): carry all three past Chapter 3's boss to reach Chapter 4. Never in a chest or a shop.
   leafGift: { name: "Papa Bois' Leaf", gift: true, icon: 'leafGift', text: 'After each fight: Heal 4. One of the three gifts', where: "calm the sick hog by Chapter 2's treasure" },
   comb:     { name: "Mama D'Glo's Comb", gift: true, icon: 'comb', text: 'Your deck is shuffled: Draw 1. One of the three gifts', where: 'beat the Fair Maid and give her comb back' },
   saraSalt: { name: "Sara's Salt", gift: true, icon: 'powder', text: 'Salted jumbies take 75% more damage, not 50%. One of the three gifts', where: "visit Sara's grave at a Chapter 3 rest stop" },
+};
+
+// Bush teas and bottles: one use each, on your turn in a fight (tap it up top). You carry TUNE.tea.carry (1 more with
+// the Ice Box). They drop after some fights, shops sell them and a few folk tales give them. Folk remedies from
+// Tantie's kitchen, never health advice. `use` is the verb on the tip; ops are card ops (cleanse: clear your Salted,
+// Shaken and Burn; purge: the curse cards in your hand are gone for this fight; count: the jumbie skips its next move).
+// The design's Washing Blue bottle is the Garlic String here: Washing Blue is already a charm.
+const TEAS = {
+  feverGrass: { name: 'Fever Grass Tea', use: 'drink', icon: 'teapot', ops: [{ heal: 12 }], text: 'Heal 12', lore: "Tantie's lemongrass tea, for when the night gets into your bones." },
+  shadoBeni:  { name: 'Shado Beni Tea', use: 'drink', icon: 'heart', ops: [{ cleanse: 1 }], text: 'Clear your Salted, Shaken and Burn', lore: 'Some call the herb spirit weed.' },
+  cerasee:    { name: 'Cerasee', use: 'drink', icon: 'cup', ops: [{ purge: 1 }], text: 'Curse cards in your hand are gone for this fight', lore: 'The bitterest bush tea of all. One sip and bad luck lets go.' },
+  ginger:     { name: 'Ginger Tea', use: 'drink', icon: 'mug', ops: [{ beats: 2 }], text: 'Beats +2', lore: 'Hot enough to keep a drummer going till morning.' },
+  seaMoss:    { name: 'Sea Moss', use: 'drink', icon: 'jar', ops: [{ might: 2 }], text: 'Might +2 for this fight', lore: 'Drunk for strength, the old people say.' },
+  pepper:     { name: 'Pepper Sauce', use: 'throw', icon: 'pepper', ops: [{ burn: 4, all: true }], text: 'Burn 4 to ALL', lore: 'Scotch bonnet. Mind your eyes.' },
+  coarseSalt: { name: 'Coarse Salt', use: 'throw', icon: 'salt', ops: [{ salted: 3, all: true }], text: 'Salted 3 to ALL', lore: 'Every jumbie on the road fears salt.' },
+  riceBag:    { name: 'Bag of Rice', use: 'throw', icon: 'rice', ops: [{ count: 1 }], text: 'A jumbie skips its next move to count the grains', lore: 'Spill rice and a jumbie must stop and count every grain.' },
+  garlic:     { name: 'Garlic String', use: 'hang up', icon: 'garlic', ops: [{ guard: 12 }], text: 'Guard 12', lore: 'Hung over the door so a soucouyant stays outside.' },
 };
 
 // Enemy moves use the same ops, aimed at you: dmg (+hits), guard, might (for itself), salted / shaken / burn (on you),
@@ -383,7 +401,7 @@ const ACTS = [
     elites: [['saapin', 'cobra'], ['fairMaid']],
     bosses: ['massa', 'lusca'],
     rest: { name: "Cousin Dolly's Hut", text: "Tantie's cousin Dolly keeps a fishing hut on the riverbank. There's fish broth on the fire and a hammock free." },
-    shop: { name: "Boysie's Pirogue", text: 'Boysie the river huckster sells from his boat, tied up at the bank. Bush tea cheap, cards dear. Tap something to buy it.' } },
+    shop: { name: "Boysie's Pirogue", cheapTea: true, text: 'Boysie the river huckster sells from his boat, tied up at the bank. Bush tea cheap, cards dear. Tap something to buy it.' } },
   { name: 'The Great House', time: "Two o'clock", start: "Two o'clock.", floors: 12,
     arrive: { title: "Two o'clock", text: 'A cock crows, far too early.' }, scene: 'twoOclock',
     dusk: ['The road ends at the old Great House, and the devil band is playing inside.', "Two o'clock again, and the Great House lamps are lit."],
@@ -420,6 +438,7 @@ const EVENTS = {
     options: [
       { label: 'Scatter it behind you', note: 'Enemies in your next fight start Shaken 2', out: { nextFight: { shaken: 2 } } },
       { label: 'Sell it at the market', note: '+40 gold', out: { gold: 40 } },
+      { label: 'Keep a bag for the road', note: 'Get a Bag of Rice (throw it in a fight: a jumbie skips a move)', out: { tea: 'riceBag' } },
     ] },
   anansi: { title: "Anansi's Bargain", art: 'anansi', pages: ['anansi'], acts: [1, 2, 3],
     talk: ['anansi', 'A little trade, friend? Anansi always fair... mostly.'],
@@ -434,6 +453,7 @@ const EVENTS = {
     text: 'Lamps and singing at a wake. Someone hands you a plate and pulls up a chair at the domino table.',
     options: [
       { label: 'Join the singing', note: 'Heal 15 HP', out: { hp: 15 } },
+      { label: 'Take some tea for the road', note: 'Get a random bush tea', out: { tea: 'random' } },
       { label: 'Play dominoes', note: 'Even odds: win 60 gold or lose 25', out: { gamble: [0.5, { gold: 60 }, { gold: -25 }] } },
     ] },
   mamaDlo: { title: "Mama D'Glo", art: 'mamaDlo', pages: ['mamaDlo'],
@@ -1113,7 +1133,8 @@ const TUNE = {
   gold: { fight: [12, 18], elite: [30, 40], boss: [100, 100] },
   rarity: { fight: { rare: 0.03, uncommon: 0.35 }, elite: { rare: 0.1, uncommon: 0.4 }, boss: { rare: 1, uncommon: 0 } },
   rareStep: 0.01, // the rare chance rises this much after each offer without a rare, and resets when one shows
-  price: { common: [45, 55], uncommon: [70, 80], rare: [140, 160], charm: [150, 210], remove: 75, removeStep: 25 },
+  price: { common: [45, 55], uncommon: [70, 80], rare: [140, 160], charm: [150, 210], remove: 75, removeStep: 25, tea: [45, 60] },
+  tea: { carry: 2, drop: 0.4 }, // bush teas you can carry, and the chance one drops after a fight
   rest: 0.3, // share of max HP healed
   nightScale: 0.2, // enemy HP and damage +20% for each night after the first
   score: { floor: 10, fight: 25, elite: 75, boss: 400, perfect: 15, nightMult: 0.5 },

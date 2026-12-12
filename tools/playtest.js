@@ -181,6 +181,29 @@ async function phone(browser) {
   await tap('#deckScreen [data-action=closeDeck]');
   check('phone: closing the deck goes back to the fight', (await view()) === 'fight');
 
+  // Bush teas: green squares up top. Tap to read, tap again to use; the Bag of Rice is thrown at the jumbie you tap.
+  await idle();
+  await page.evaluate(() => { jr.C.teas = ['ginger', 'riceBag']; render(); });
+  const slots = await page.evaluate(() => ({ teas: document.querySelectorAll('#teas button.tea').length, empty: document.querySelectorAll('#teas .tea.empty').length, w: document.querySelector('#teas .tea').getBoundingClientRect().width }));
+  check('phone: your bush teas show as green squares up top', slots.teas === 2 && !slots.empty && slots.w >= 40, JSON.stringify(slots));
+  check('phone: the top row still fits the width with teas in it', await fitsWidth());
+  const b0 = await page.evaluate(() => jr.C.p.beats);
+  await tap('[data-tea="0"]');
+  const lift = await page.evaluate(() => ({ sel: !!document.querySelector('.tea.sel'), tip: document.getElementById('tip').hidden ? '' : document.getElementById('tip').textContent, beats: jr.C.p.beats }));
+  check('phone: tapping a tea lifts it and says what it does, without using it', lift.sel && /Ginger Tea/.test(lift.tip) && /Tap it again/.test(lift.tip) && lift.beats === b0, JSON.stringify(lift));
+  await shot('phone-05-tea.png');
+  await tap('[data-tea="0"]');
+  await idle();
+  const drunk = await page.evaluate(() => ({ beats: jr.C.p.beats, teas: jr.C.teas.join(), squares: document.querySelectorAll('#teas button.tea').length, empty: document.querySelectorAll('#teas .tea.empty').length }));
+  check('phone: tapping it again drinks it: Beats +2, and its square is empty', drunk.beats === b0 + 2 && drunk.teas === 'riceBag' && drunk.squares === 1 && drunk.empty === 1, JSON.stringify(drunk));
+  await tap('[data-tea="0"]');
+  const foe = await page.evaluate(() => targets(jr.C).at(-1).i), many = await page.evaluate(() => targets(jr.C).length > 1);
+  check('phone: the Bag of Rice asks for a jumbie when there is more than one', !many || /Tap a jumbie/.test(await page.evaluate(() => document.getElementById('tip').textContent)));
+  await tap(many ? `#u-${foe}` : '[data-tea="0"]');
+  await idle();
+  const counted = await page.evaluate(i => ({ counting: jr.C.enemies[i].counting, teas: jr.C.teas.length, intent: document.querySelector(`#u-${i} .intent`)?.textContent }), foe);
+  check('phone: throwing it makes that jumbie count instead of its next move', counted.counting && !counted.teas, JSON.stringify(counted));
+
   // A whole run to dawn: Chapter 1, midnight, Chapter 2, two o'clock, then Chapter 3, through every kind of room.
   const seenViews = new Set(), shots = new Set(['fight']), chapters = {}, arrivals = [];
   for (let n = 0; n < 9000 && (await view()) !== 'dawn'; n++) {

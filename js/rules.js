@@ -55,7 +55,7 @@ function newRun(seed, { daily = false, hero = 'moko' } = {}) {
   const H = HEROES[hero];
   const run = {
     v: 1, seed: String(seed), daily, hero, night: 1, act: 1, hp: H.hp, maxHp: H.hp, gold: 75, score: 0,
-    deck: H.deck.map(id => ({ id, up: false })), charms: [H.charm],
+    deck: H.deck.map(id => ({ id, up: false })), charms: [H.charm], teas: [],
     stats: { fights: 0, elites: 0, bosses: 0, perfect: 0 }, rareBonus: 0, removeCost: TUNE.price.remove, nextFight: null,
     r: { cards: rng(seed + '/cards'), charms: rng(seed + '/charms') },
     bags: { common: bag(pool('common', hero)), uncommon: bag(pool('uncommon', hero)), rare: bag(pool('rare', hero)),
@@ -196,7 +196,7 @@ function startFight(run) {
     lost: 0, written: [], pageDmg: 0, // gold the jumbies hold, cards in the Bookman's Book, damage to him this turn
     cracks: 0, attacked: false, // whips cracked this turn, and whether you've attacked yet this fight (the Jab Jab)
     p: { isPlayer: true, hp: run.hp, maxHp: run.maxHp, guard: 0, beats: 0, st: ST(), powers: {}, saltX: hasCharm(run, 'saraSalt') ? 1.75 : 1.5 },
-    enemies: [], hand: [], discard: [], faded: [],
+    enemies: [], hand: [], discard: [], faded: [], teas: [...(run.teas ?? [])],
   };
   C.enemies = f.enemies.map((key, i) => makeEnemy(C, key, i, scale));
   C.draw = shuffle(r, run.deck.map((c, uid) => ({ uid, id: c.id, up: c.up })));
@@ -382,7 +382,8 @@ function startTurn(C) {
 // ---------- Cards ----------
 const jouvert = C => C.clock > 0 && C.turn >= C.clock; // the Devil's fight: from then on every card counts as Rhythm
 const allOps = d => [...d.ops, ...(d.rhythm ?? []), ...(d.read ?? [])];
-const needsTarget = c => allOps(cardDef(c)).some(o => ((o.dmg != null || o.salted || o.shaken || o.burn || o.tar || o.count) && !o.all && !o.random) || o.dmgGuard || o.dmgBoast || o.dmgChant);
+const aims = ops => ops.some(o => ((o.dmg != null || o.salted || o.shaken || o.burn || o.tar || o.count) && !o.all && !o.random) || o.dmgGuard || o.dmgBoast || o.dmgChant);
+const needsTarget = c => aims(allOps(cardDef(c)));
 function canPlay(C, i) {
   const c = C.hand[i];
   if (!c || C.over || C.phase !== 'player') return false;
@@ -466,7 +467,9 @@ function playerOps(C, ops, target, d = null) {
       if (d?.whip && hasCharm(C.run, 'pitchTar')) for (const t of o.all ? alive(C) : [target]) if (!t.dead) addStatus(C, t, 'tar', 1);
     }
     if (o.guard) P.guard += o.guard;
-    if (o.heal) P.hp = Math.min(P.maxHp, P.hp + o.heal);
+    if (o.heal) healMe(C, o.heal);
+    if (o.cleanse) for (const k of ['salted', 'shaken', 'burn']) P.st[k] = 0;
+    if (o.purge) { const cursed = C.hand.filter(c => cardDef(c).type === 'curse'); C.hand = C.hand.filter(c => !cursed.includes(c)); C.faded.push(...cursed); }
     if (o.draw) drawCards(C, o.draw);
     if (o.beats) P.beats += o.beats;
     if (o.might) P.st.might += o.might;
@@ -475,7 +478,7 @@ function playerOps(C, ops, target, d = null) {
     if (o.chant) addStatus(C, P, 'chant', o.chant);
     for (const k of ['salted', 'shaken', 'burn', 'tar']) if (o[k]) for (const t of o.all ? alive(C) : [target]) if (!t.dead) addStatus(C, t, k, o[k]);
     if (o.power) P.powers[o.power[0]] = (P.powers[o.power[0]] ?? 0) + o.power[1];
-    if (o.count && !target.dead) { target.counting = true; C.log.push({ t: 'count', e: target.i }); addStatus(C, target, 'might', 2); }
+    if (o.count && !target.dead) { target.counting = true; C.log.push({ t: 'count', e: target.i }); if (o.angers) addStatus(C, target, 'might', o.angers); }
   }
 }
 function heal(C, u, n) { n = Math.min(n, u.maxHp - u.hp); if (n > 0) { u.hp += n; C.log.push({ t: 'heal', e: u.i, n }); } }
@@ -550,10 +553,41 @@ function enemyTurn(C) { // the whole enemy turn at once (bots and tests)
   endEnemyTurn(C);
 }
 
+// ---------- Bush teas and bottles ----------
+const TEA_KEYS = Object.keys(TEAS);
+const teaRoom = run => TUNE.tea.carry + (hasCharm(run, 'iceBox') ? 1 : 0);
+const teaAims = k => aims(TEAS[k].ops); // the Bag of Rice: tap the jumbie it's for
+function gainTea(run, k) {
+  run.teas ??= []; // runs saved before bush teas
+  if (run.teas.length >= teaRoom(run)) return false;
+  run.teas.push(k);
+  return true;
+}
+// Drink or throw one on your turn. It costs no Beats and isn't a card (no Rhythm, no Boast payout).
+function useTea(C, i, ti) {
+  const k = C.teas[i];
+  if (!k || C.over || C.phase !== 'player') return false;
+  let target = C.enemies[ti];
+  if (!target || target.dead || guarded(C, target)) target = targets(C)[0]; // a minion in front takes it
+  C.teas.splice(i, 1);
+  C.log.push({ t: 'tea', k, target: teaAims(k) ? target.i : null });
+  playerOps(C, TEAS[k].ops, target);
+  return true;
+}
+// A tea that drops while your bag is full waits on the reward screen: pour one out to take it.
+function swapTea(run, i) {
+  const rw = run.reward;
+  if (!rw?.tea || rw.teaGot || !run.teas?.[i]) return false;
+  run.teas[i] = rw.tea;
+  rw.teaGot = true;
+  return true;
+}
+
 // ---------- After a fight ----------
 function fightWon(C) {
   const run = C.run, kind = C.kind;
   run.hp = C.p.hp;
+  run.teas = [...C.teas];
   run.stats[{ fight: 'fights', elite: 'elites', boss: 'bosses' }[kind]]++;
   addScore(run, TUNE.score[kind]);
   if (C.p.hp >= C.hpStart) { run.stats.perfect++; addScore(run, TUNE.score.perfect); }
@@ -564,7 +598,8 @@ function fightWon(C) {
   const charm = kind === 'elite' ? drawCharm(run) : null;
   if (charm) gainCharm(run, charm);
   run.fight = null;
-  run.reward = { kind, gold, lost: C.lost, charm, cards: cardOffer(run, kind) };
+  const tea = rand(C.r) < TUNE.tea.drop ? pick(C.r, TEA_KEYS) : null; // the fight's own dice, so the rest of the run rolls as before
+  run.reward = { kind, gold, lost: C.lost, charm, cards: cardOffer(run, kind), tea, teaGot: !!tea && gainTea(run, tea) };
   if (C.enemies.some(e => e.key === 'fairMaid') && !hasCharm(run, 'comb')) run.event = 'goldComb'; // her comb: a gift, or gold
   return run.reward;
 }
@@ -616,7 +651,8 @@ function makeShop(run) {
     const key = fromBag(run.bags.charms, r, x => hasCharm(run, x) || charms.some(c => c.key === x));
     if (!hasCharm(run, key) && !charms.some(c => c.key === key)) charms.push({ key, price: ri(r, ...TUNE.price.charm), sold: false });
   }
-  run.shop = { cards, charms, removed: false };
+  const teas = [0, 1].map(() => ({ k: pick(r, TEA_KEYS), price: Math.round(ri(r, ...TUNE.price.tea) * (actOf(run).shop.cheapTea ? 0.5 : 1)), sold: false }));
+  run.shop = { cards, charms, teas, removed: false };
 }
 function buyCard(run, i) {
   const s = run.shop?.cards[i];
@@ -632,6 +668,13 @@ function buyCharm(run, i) {
   run.gold -= s.price;
   s.sold = true;
   gainCharm(run, s.key);
+  return true;
+}
+function buyTea(run, i) {
+  const s = run.shop?.teas?.[i];
+  if (!s || s.sold || run.gold < s.price || !gainTea(run, s.k)) return false;
+  run.gold -= s.price;
+  s.sold = true;
   return true;
 }
 function buyRemove(run, i) {
@@ -668,6 +711,10 @@ function eventOutcome(run, out) {
   if (out.upgrade) {
     const ups = run.deck.map((c, i) => i).filter(i => canUpgrade(run.deck[i]));
     if (ups.length) { const i = pick(run.r.misc, ups); run.deck[i].up = true; res.lines.push(`${CARDS[run.deck[i].id].name} was upgraded.`); }
+  }
+  if (out.tea) {
+    const k = out.tea === 'random' ? pick(run.r.misc, TEA_KEYS) : out.tea;
+    res.lines.push(gainTea(run, k) ? `Got ${TEAS[k].name}.` : `Your bag is full, so you leave the ${TEAS[k].name}.`);
   }
   if (out.addCard) { run.deck.push({ id: out.addCard, up: false }); res.lines.push(`${CARDS[out.addCard].name} joined your deck.`); }
   if (out.nextFight) { run.nextFight = { ...out.nextFight }; res.lines.push(out.nextFight.might ? 'The jumbies will be angry.' : 'The jumbies will be busy counting.'); }

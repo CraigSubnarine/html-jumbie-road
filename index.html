@@ -63,6 +63,13 @@
   #charms { flex: 1; display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
   .charm { min-height: 36px; width: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--panel2); border: 1.5px solid var(--line); color: var(--gold); }
   .charm svg { width: 20px; height: 20px; }
+  /* Bush teas: green rounded squares, so they don't read as charms. Dashed squares are room for more. */
+  #teas { flex: none; display: flex; gap: 4px; }
+  .tea { min-height: 40px; width: 40px; padding: 0; border-radius: 12px; display: grid; place-items: center; background: #1f4a3a; border: 2px solid #7af2a0; color: #c8ffd8; transition: transform .12s; }
+  .tea svg { width: 24px; height: 24px; }
+  .tea.empty { border-style: dashed; background: none; opacity: .45; }
+  .tea.sel { transform: translateY(-3px); box-shadow: 0 0 0 3px var(--gold); }
+  .charmware.teaware > svg { color: #7af2a0; }
   #stage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .scroll { overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; padding: 10px 12px 24px; text-align: center; align-items: center; }
@@ -379,7 +386,7 @@
     <button id="deckBtn" data-action="deck" aria-label="Your deck"></button>
     <button id="pauseBtn" data-action="pause" aria-label="Pause"></button>
   </div>
-  <div id="row2"><div id="charms"></div><span id="where"></span></div>
+  <div id="row2"><div id="teas"></div><div id="charms"></div><span id="where"></span></div>
   <div id="stage"></div>
 </div>
 <div id="fx"></div>
@@ -411,6 +418,7 @@
       <li><b>Salt:</b> Salted jumbies take 50% more damage. The Soucouyant takes double, and when she sheds her skin, salt it or tear it up so she can't heal.</li>
       <li>Finish Chapter 1 to unlock the <b>Midnight Robber</b>. His <b>Boast</b> builds up, and at 5 his next attack pays out: double damage, and every jumbie Shaken.</li>
       <li>After each fight, add a card to your deck (or skip). Rest or practise at <b>Tantie's Porch</b>, shop at <b>the Parlour</b>, and <b>?</b> is a folk tale.</li>
+      <li><b>Bush teas and bottles</b> (the green squares up top) are one use each, in a fight on your turn: tap one to read it, then tap it again to use it (throw a Bag of Rice by tapping a jumbie). You carry 2. They drop after some fights, and shops sell them.</li>
       <li>Your run saves at every step on the map. A fight you leave starts again from its first turn.</li>
       <li>Keyboard: number keys pick a card, Enter plays it, arrow keys aim, E ends your turn.</li>
     </ol>
