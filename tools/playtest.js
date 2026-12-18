@@ -78,6 +78,7 @@ async function act(T, seenViews, opts = {}) {
   } else if (v === 'rest') await tap('[data-action=rest]');
   else if (v === 'chest') await tap('[data-action=chestOk]');
   else if (v === 'midnight') await tap('[data-action=nextAct]');
+  else if (v === 'offer') await tap('[data-offer="0"]'); // takes the first Devil's bargain
 }
 
 async function phone(browser) {
@@ -212,6 +213,7 @@ async function phone(browser) {
 
   // A whole run to dawn: Chapter 1, midnight, Chapter 2, two o'clock, then Chapter 3, through every kind of room.
   const seenViews = new Set(), shots = new Set(['fight']), chapters = {}, arrivals = [];
+  let offer = null;
   for (let n = 0; n < 9000 && (await view()) !== 'dawn'; n++) {
     await idle();
     const v = await view(), ch = await page.evaluate(() => jr.run?.act ?? 1);
@@ -222,6 +224,7 @@ async function phone(browser) {
       chapters[ch] = await page.evaluate(() => ({ title: document.querySelector('.maphead h2')?.textContent, sky: document.getElementById('sky').className, rest: roomName('rest'), boss: jr.run.boss }));
       await shot(`phone-06b-map${ch}.png`);
     }
+    if (v === 'offer' && !offer) offer = await page.evaluate(() => ({ deals: document.querySelectorAll('.charmware.deal').length, catches: document.querySelectorAll('.charmware.deal .catch').length, boss: !jr.run.offer.alt, way: document.querySelectorAll('[data-offer="-1"]').length }));
     const boss = v === 'fight' && (await page.evaluate(() => jr.C?.kind === 'boss' && `boss${jr.run.act}`));
     if (boss && !shots.has(boss)) { shots.add(boss); await idle(); await shot(`phone-06-${boss}.png`); }
     await act(T, seenViews, { god: true });
@@ -232,8 +235,9 @@ async function phone(browser) {
   check("phone: between the chapters, midnight and then two o'clock", arrivals.join() === "1,Midnight,2,Two o'clock", arrivals.join());
   check("phone: Chapter 2 has its own map, sky, rest stop and boss", ch2?.title === 'The High Woods and the River' && ch2.sky === 'act2' && ch2.rest === "Cousin Dolly's Hut" && ['massa', 'lusca'].includes(ch2.boss), JSON.stringify(ch2));
   check("phone: Chapter 3 is the Great House, with its own sky, rest stop and boss", ch3?.title === 'The Great House' && ch3.sky === 'act3' && ch3.rest === 'The Estate Kitchen' && ['bookman', 'dutchman'].includes(ch3.boss), JSON.stringify(ch3));
-  const rooms = ['reward', 'event', 'shop', 'rest', 'chest'].filter(r => !seenViews.has(r));
-  check('phone: the run visited a reward, an event, the shop, a rest and the treasure', !rooms.length, `missed ${rooms.join(', ')}`);
+  const rooms = ['reward', 'event', 'shop', 'rest', 'chest', 'offer'].filter(r => !seenViews.has(r));
+  check("phone: the run visited a reward, an event, the shop, a rest, the treasure and a Devil's bargain", !rooms.length, `missed ${rooms.join(', ')}`);
+  check("phone: a bargain shows its catch, and there's a way to turn it down", offer && offer.deals >= 1 && offer.catches === offer.deals && offer.way === 1 && (!offer.boss || offer.deals === 3), JSON.stringify(offer));
   check('phone: beating all three bosses counts on the run (score and stats)', await page.evaluate(() => jr.run.stats.bosses === 3 && jr.run.score > 1200));
   check("phone: beating Chapter 1's boss unlocks the Midnight Robber", await page.evaluate(() => JSON.parse(localStorage.getItem('jr-told')).some(k => k === 'soucouyantBeaten' || k === 'horseBeaten')));
   const dawn = await page.evaluate(() => ({ soon: document.querySelector('.soon')?.textContent, gifts: document.querySelectorAll('.gifts li').length, ending: document.querySelector('#stage i')?.textContent === heroOf(jr.run).ending }));
@@ -396,9 +400,9 @@ async function phone(browser) {
   for (let n = 0; n < 20 && (await page.evaluate(() => jr.state === 'talk')); n++) await tap('#talk');
   await idle();
   await page.evaluate(() => { jr.C.p.hp = 999; render(); });
-  const dv = await page.evaluate(() => ({ units: document.querySelectorAll('.foes .unit:not(.dead)').length, roots: jr.C.enemies.slice(1).map(e => e.hp).join(), where: document.getElementById('where').textContent,
+  const dv = await page.evaluate(() => ({ units: document.querySelectorAll('.foes .unit:not(.dead)').length, roots: jr.C.enemies.slice(1).map(e => e.hp).join(), half: Math.ceil(Math.round(16 * jr.C.enemies[1].scale) / 2), where: document.getElementById('where').textContent,
     order: [...document.querySelectorAll('.foes .unit')].map(u => u.id).join() }));
-  check("phone: the Devil and his three roots (half HP after the rum) standing in front of him, and the J'ouvert clock counting down", dv.units === 4 && dv.roots === '8,8,8' && dv.where.includes("J'ouvert in 6") && dv.order === 'u-1,u-2,u-3,u-0', JSON.stringify(dv));
+  check("phone: the Devil and his three roots (half HP after the rum) standing in front of him, and the J'ouvert clock counting down", dv.units === 4 && dv.roots === `${dv.half},${dv.half},${dv.half}` && dv.where.includes("J'ouvert in 6") && dv.order === 'u-1,u-2,u-3,u-0', JSON.stringify(dv));
   await shot('phone-15-devil.png');
   await tap('#endTurn');
   await idle();

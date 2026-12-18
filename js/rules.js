@@ -37,6 +37,31 @@ const heroOf = run => HEROES[run?.hero] ?? HEROES.moko; // runs saved before the
 const mine = (x, hero) => !x.hero || x.hero === hero; // cards and charms for everyone, or for this hero
 const pool = (rarity, hero = 'moko') => Object.keys(CARDS).filter(k => CARDS[k].rarity === rarity && mine(CARDS[k], hero));
 const hasCharm = (run, k) => run.charms.includes(k);
+
+// ---------- Charms written as data (most of them; the older ones are checked by name where they act) ----------
+// A charm, a pair (CHARM_PAIRS, when you own both) or a bargain's `catch` can carry, as card ops aimed at a random jumbie
+// unless `all` (`lose: n` costs you HP, never your last):
+//   start, turn (`every`: only every nth turn), attack / skill / power (each one you play; `once`: the first each turn),
+//   third (your 3rd card each turn), kill (a jumbie dies), hurt (a jumbie's hit costs you HP: aimed at it), shuffle,
+//   and for one hero each: rhythm, payout, pay (HP), counter.
+// After each fight won, `won`: { heal, gold, maxHp }. When you get it, `gain`: { maxHp, gold, curse: [card, n] }.
+// Always on: goldX, shopOff, cards (more card choices), restAdd, noRest, teaRoom, rare, drawAdd (cards each turn),
+// guardAdd (cards that give Guard), burnUp / shakenUp (statuses you give), foes / me ({ status: n } that every jumbie /
+// you start each fight with; foes can also have guard), blind (no intent bubbles).
+const TRIGGERS = ['start', 'turn', 'attack', 'skill', 'power', 'third', 'kill', 'hurt', 'shuffle', 'rhythm', 'payout', 'pay', 'counter'];
+const pairsOf = run => CHARM_PAIRS.filter(p => p.of.every(k => hasCharm(run, k)));
+const charmFx = run => [...run.charms.flatMap(k => [[k, CHARMS[k]], ...(CHARMS[k].catch ? [[k, CHARMS[k].catch]] : [])]), ...pairsOf(run).map(p => [p.name, p])];
+const fxSum = (run, k) => charmFx(run).reduce((a, [, f]) => a + (f[k] ?? 0), 0);
+const fxHas = (run, k) => charmFx(run).some(([, f]) => f[k]);
+function fire(C, when, at = null) {
+  for (const [k, f] of charmFx(C.run)) {
+    if (!f[when] || C.over || (when === 'turn' && f.every && C.turn % f.every)) continue;
+    if (f.once) { if (C.fired.includes(`${k}/${when}`)) continue; C.fired.push(`${k}/${when}`); }
+    C.log.push({ t: 'charm', k });
+    for (const o of f[when]) if (o.lose) loseHp(C, C.p, Math.min(o.lose, C.p.hp - 1), 'pay');
+    playerOps(C, f[when].filter(o => !o.lose), at && !at.dead ? at : pick(C.r, targets(C)));
+  }
+}
 const cardDef = c => {
   const d = CARDS[c.id], b = c.up && d.up ? { ...d, ...d.up, name: d.name + '+' } : d;
   return c.jinx ? { ...b, cost: b.cost + c.jinx } : b; // Bad Luck: costs 1 more this turn
@@ -61,7 +86,8 @@ function newRun(seed, { daily = false, hero = 'moko', mas = 0 } = {}) {
     stats: { fights: 0, elites: 0, bosses: 0, perfect: 0 }, rareBonus: 0, removeCost: TUNE.price.remove, nextFight: null,
     r: { cards: rng(seed + '/cards'), charms: rng(seed + '/charms') },
     bags: { common: bag(pool('common', hero)), uncommon: bag(pool('uncommon', hero)), rare: bag(pool('rare', hero)),
-      charms: bag(Object.keys(CHARMS).filter(k => k !== H.charm && mine(CHARMS[k], hero) && !CHARMS[k].gift && !CHARMS[k].spoilt)) },
+      charms: bag(Object.keys(CHARMS).filter(k => k !== H.charm && mine(CHARMS[k], hero) && !CHARMS[k].gift && !CHARMS[k].spoilt && !CHARMS[k].bargain)),
+      bargains: bag(Object.keys(CHARMS).filter(k => CHARMS[k].bargain && mine(CHARMS[k], hero))) },
   };
   run.hp = run.maxHp = Math.round(H.hp * (1 - masSum(run, 'hpCut')));
   for (const m of masOn(run)) if (m.curse) run.deck.push({ id: m.curse, up: false });
@@ -196,11 +222,12 @@ function makeEnemy(C, key, i, scale) {
 
 function startFight(run) {
   const f = run.fight, s = `${actSeed(run)}/f${f.n}`, r = rng(s);
-  const scale = 1 + TUNE.nightScale * (run.night - 1);
+  const scale = (1 + TUNE.nightScale * (run.night - 1)) * (TUNE.actScale[(run.act ?? 1) - 1] ?? 1);
   const C = {
     run, kind: f.kind, r, ai: rng(s + '/ai'), turn: 0, played: 0, phase: 'player', over: null, log: [], hpStart: run.hp, loot: 0, x2: false, clock: ENEMIES[f.enemies[0]].clock ?? 0,
     lost: 0, written: [], pageDmg: 0, // gold the jumbies hold, cards in the Bookman's Book, damage to him this turn
     cracks: 0, attacked: false, // whips cracked this turn, and whether you've attacked yet this fight (the Jab Jab)
+    fired: [], // charms that fire once a turn and already did
     p: { isPlayer: true, hp: run.hp, maxHp: run.maxHp, guard: 0, beats: 0, st: ST(), powers: {}, saltX: hasCharm(run, 'saraSalt') ? 1.75 : 1.5 },
     enemies: [], hand: [], discard: [], faded: [], teas: [...(run.teas ?? [])],
   };
@@ -212,6 +239,7 @@ function startFight(run) {
     if (hasCharm(run, 'bullHorn')) e.st.shaken += 1;
     if (hasCharm(run, 'flambeau')) e.st.burn += 3;
     if (hasCharm(run, 'powderTin')) e.st.shaken += 2;
+    for (const [, f] of charmFx(run)) for (const [k, n] of Object.entries(f.foes ?? {})) if (k === 'guard') e.guard += n; else e.st[k] += n;
     for (const [k, n] of Object.entries(run.nextFight ?? {})) e.st[k] += n;
     const gives = ENEMIES[e.key].gives;
     for (let n = 0; n < (gives?.[1] ?? 0); n++) C.draw.splice(ri(r, 0, C.draw.length), 0, { uid: 900 + 10 * e.i + n, id: gives[0], up: false });
@@ -219,6 +247,7 @@ function startFight(run) {
     if (ENEMIES[e.key].taunts) C.log.push({ t: 'taunt', e: e.i, text: ENEMIES[e.key].taunts[0] });
   }
   run.nextFight = null;
+  for (const [, f] of charmFx(run)) for (const [k, n] of Object.entries(f.me ?? {})) C.p.st[k] += n;
   if (hasCharm(run, 'cutlass')) C.p.st.might += 1;
   if (hasCharm(run, 'hat')) addStatus(C, C.p, 'boast', 2);
   if (hasCharm(run, 'chantVerse')) C.p.st.chant += 1;
@@ -315,6 +344,7 @@ function afterHp(C, u) {
   if (hasCharm(C.run, 'coffinShoes')) addStatus(C, C.p, 'boast', 1);
   if (tarred(u) && hasCharm(C.run, 'molassesTin')) healMe(C, 3);
   checkWin(C);
+  if (!d.regrows) fire(C, 'kill'); // the Devil's roots grow back, so cutting them feeds no charm
 }
 // The fight is won once every jumbie you have to beat is gone; its minions go with it.
 function checkWin(C) {
@@ -333,6 +363,7 @@ function takeGold(C, e, n) {
 }
 function addStatus(C, u, k, n) {
   if (k === 'salted' && !u.isPlayer && hasCharm(C.run, 'saltPouch')) n += 1;
+  if (!u.isPlayer) n += fxSum(C.run, k + 'Up');
   u.st[k] += n;
   C.log.push({ t: 'status', to: who(u), k, n });
 }
@@ -353,6 +384,7 @@ function drawCards(C, n) {
       C.discard = [];
       C.log.push({ t: 'shuffle' });
       if (hasCharm(C.run, 'comb')) n++; // Mama D'Glo's Comb
+      fire(C, 'shuffle');
     }
     C.hand.push(C.draw.pop());
   }
@@ -377,8 +409,11 @@ function startTurn(C) {
   C.cracks = 0;
   C.paid = false;
   if (P.powers.bargain) { P.beats += P.powers.bargain; payHp(C, Math.min(2 * P.powers.bargain, P.hp - 1)); } // never your last HP
-  drawCards(C, heroOf(C.run).draw - (P.short ?? 0));
+  C.fired = [];
+  drawCards(C, heroOf(C.run).draw - (P.short ?? 0) + fxSum(C.run, 'drawAdd'));
   P.short = 0;
+  if (C.turn === 1) fire(C, 'start');
+  fire(C, 'turn');
   C.pageDmg = 0;
   for (let k = 0; k < (P.jinx ?? 0); k++) {
     const can = C.hand.filter(c => cardDef(c).cost != null && !c.jinx && !cardDef(c).hpCost);
@@ -415,7 +450,7 @@ function playCard(C, i, ti) {
   if (pay) C.log.push({ t: 'payout' });
   C.x2 = pay;
   playerOps(C, d.ops, target, d);
-  if (d.rhythm && (C.played >= 3 || jouvert(C)) && !C.over) { C.log.push({ t: 'rhythm' }); playerOps(C, d.rhythm, target, d); }
+  if (d.rhythm && (C.played >= 3 || jouvert(C)) && !C.over) { C.log.push({ t: 'rhythm' }); playerOps(C, d.rhythm, target, d); fire(C, 'rhythm'); }
   if (reads && !C.over) { C.log.push({ t: 'read', e: target.i }); playerOps(C, d.read, target, d); }
   C.x2 = false;
   if (d.whip) { C.cracks++; C.log.push({ t: 'crack', n: C.cracks }); }
@@ -424,10 +459,13 @@ function playCard(C, i, ti) {
     C.p.st.boast -= spent;
     for (const e of alive(C)) addStatus(C, e, 'shaken', 1);
     if (hasCharm(C.run, 'purse')) C.loot += 5;
+    fire(C, 'payout');
   }
+  fire(C, d.type);
   if (C.played === 3 && !C.over) {
     if (C.p.powers.section) C.p.guard += C.p.powers.section;
     if (hasCharm(C.run, 'steelpan')) drawCards(C, 1);
+    fire(C, 'third');
   }
   if (C.p.powers.band && !C.over) hurt(C, pick(C.r, alive(C)), C.p.powers.band);
   (d.fade || d.type === 'power' ? C.faded : C.discard).push(c);
@@ -447,6 +485,7 @@ function strikeBack(C, e) {
   if (e.phase !== phase) e.keep = true; // it changed shape after its move: don't skip the new one
   if (hasCharm(C.run, 'gayelleRing')) P.guard += 2;
   if (P.powers.moruga && !C.over) addStatus(C, P, 'chant', P.powers.moruga);
+  fire(C, 'counter', e);
 }
 // Pay the Devil: the Jab Jab's strongest cards cost HP (never blocked by Guard).
 function payHp(C, n) {
@@ -455,6 +494,7 @@ function payHp(C, n) {
   if (hasCharm(C.run, 'helmet') && !C.paid) addStatus(C, C.p, 'might', 1); // once a turn
   if (C.p.powers.molassie) addStatus(C, C.p, 'might', C.p.powers.molassie);
   C.paid = true;
+  fire(C, 'pay');
 }
 function healMe(C, n) { n = Math.min(n, C.p.maxHp - C.p.hp); if (n > 0) { C.p.hp += n; C.log.push({ t: 'heal', e: 'p', n }); } }
 function playerOps(C, ops, target, d = null) {
@@ -474,7 +514,7 @@ function playerOps(C, ops, target, d = null) {
       }
       if (d?.whip && hasCharm(C.run, 'pitchTar')) for (const t of o.all ? alive(C) : [target]) if (!t.dead) addStatus(C, t, 'tar', 1);
     }
-    if (o.guard) P.guard += o.guard;
+    if (o.guard) P.guard += o.guard + (d ? fxSum(C.run, 'guardAdd') : 0);
     if (o.heal) healMe(C, o.heal);
     if (o.cleanse) for (const k of ['salted', 'shaken', 'burn']) P.st[k] = 0;
     if (o.purge) { const cursed = C.hand.filter(c => cardDef(c).type === 'curse'); C.hand = C.hand.filter(c => !cursed.includes(c)); C.faded.push(...cursed); }
@@ -495,7 +535,11 @@ function enemyOps(C, e, ops) {
   let landed = 0;
   for (const o of ops) {
     if (C.over) return;
-    if (o.dmg != null) for (let h = 0; h < (o.hits ?? 1) && !C.over; h++) landed += hurt(C, P, dmgCalc(e, P, Math.round(o.dmg * e.hit)));
+    if (o.dmg != null) {
+      const before = landed;
+      for (let h = 0; h < (o.hits ?? 1) && !C.over; h++) landed += hurt(C, P, dmgCalc(e, P, Math.round(o.dmg * e.hit)));
+      if (landed > before) fire(C, 'hurt', e);
+    }
     if (o.capsize && landed > 0) { P.short = (P.short ?? 0) + o.capsize; C.log.push({ t: 'capsize', n: o.capsize }); }
     for (let n = 0; n < (o.grab ?? o.pull ?? 0); n++) { // the next card you'd draw (or the last one you played)
       const c = (C.draw.length ? C.draw : C.discard).pop();
@@ -563,7 +607,7 @@ function enemyTurn(C) { // the whole enemy turn at once (bots and tests)
 
 // ---------- Bush teas and bottles ----------
 const TEA_KEYS = Object.keys(TEAS);
-const teaRoom = run => TUNE.tea.carry + (hasCharm(run, 'iceBox') ? 1 : 0);
+const teaRoom = run => TUNE.tea.carry + (hasCharm(run, 'iceBox') ? 1 : 0) + fxSum(run, 'teaRoom');
 const teaAims = k => aims(TEAS[k].ops); // the Bag of Rice: tap the jumbie it's for
 function gainTea(run, k) {
   run.teas ??= []; // runs saved before bush teas
@@ -601,11 +645,21 @@ function fightWon(C) {
   if (C.p.hp >= C.hpStart) { run.stats.perfect++; addScore(run, TUNE.score.perfect); }
   if (hasCharm(run, 'cocoaTea')) run.hp = Math.min(run.maxHp, run.hp + 5);
   if (hasCharm(run, 'leafGift')) run.hp = Math.min(run.maxHp, run.hp + 4);
-  const g = TUNE.gold[kind], gold = Math.round((ri(run.r.misc, g[0], g[1]) + C.loot) * (hasCharm(run, 'mauby') ? 1.25 : 1) * (1 - masSum(run, 'goldCut'))) - C.lost;
+  let bonus = 0;
+  for (const [, f] of charmFx(run)) {
+    const w = f.won ?? {};
+    if (w.maxHp) { run.maxHp += w.maxHp; run.hp += w.maxHp; }
+    if (w.heal) run.hp = Math.min(run.maxHp, run.hp + w.heal);
+    bonus += w.gold ?? 0;
+  }
+  const g = TUNE.gold[kind], gold = Math.round((ri(run.r.misc, g[0], g[1]) + C.loot + bonus) * (1 + (hasCharm(run, 'mauby') ? 0.25 : 0) + fxSum(run, 'goldX')) * (1 - masSum(run, 'goldCut'))) - C.lost;
   run.gold = Math.max(0, run.gold + gold);
   // A Spoilt Mas you beat is free, and gives you its own charm (a random one if you have it already).
   const freed = kind === 'elite' ? Object.keys(CHARMS).find(k => C.enemies.some(e => e.key === CHARMS[k].spoilt) && !hasCharm(run, k)) : null;
-  const charm = freed ?? (kind === 'elite' ? drawCharm(run) : null);
+  // Every boss offers three Devil's bargains; a strong jumbie sometimes offers one, against the charm it would drop.
+  const deal = !freed && kind === 'elite' && rand(C.r) < TUNE.bargain.elite ? bargains(run, 1) : kind === 'boss' && C.enemies[0].key !== 'devil' ? bargains(run, 3) : []; // not from the Devil himself
+  if (deal.length) run.offer = { keys: deal, alt: kind === 'elite' ? drawCharm(run) : null };
+  const charm = freed ?? (kind === 'elite' && !deal.length ? drawCharm(run) : null);
   if (charm) gainCharm(run, charm);
   run.fight = null;
   const tea = rand(C.r) < TUNE.tea.drop ? pick(C.r, TEA_KEYS) : null; // the fight's own dice, so the rest of the run rolls as before
@@ -616,11 +670,11 @@ function fightWon(C) {
 function fightLost(C) { C.run.hp = 0; C.run.fight = null; }
 
 // Rarity first, rarest first; the rare chance creeps up after each offer without one (playbook: "Rewards").
-function cardOffer(run, kind, n = 3) {
+function cardOffer(run, kind, n = 3 + fxSum(run, 'cards')) {
   const t = TUNE.rarity[kind], ids = [];
   let gotRare = false;
   for (let k = 0; k < n; k++) {
-    const rarity = rand(run.r.cards) < t.rare + run.rareBonus + (hasCharm(run, 'feather') ? 0.06 : 0) ? 'rare' : rand(run.r.cards) < t.uncommon ? 'uncommon' : 'common';
+    const rarity = rand(run.r.cards) < t.rare + run.rareBonus + (hasCharm(run, 'feather') ? 0.06 : 0) + fxSum(run, 'rare') ? 'rare' : rand(run.r.cards) < t.uncommon ? 'uncommon' : 'common';
     gotRare ||= rarity === 'rare';
     ids.push(fromBag(run.bags[rarity], run.r.cards, x => ids.includes(x)));
   }
@@ -639,10 +693,36 @@ const drawCharm = run => { const k = fromBag(run.bags.charms, run.r.charms, x =>
 function gainCharm(run, k) {
   run.charms.push(k);
   if (k === 'calabash') { run.maxHp += 10; run.hp += 10; }
+  for (const f of [CHARMS[k], CHARMS[k].catch]) {
+    const g = f?.gain ?? {};
+    if (g.maxHp) { run.maxHp += g.maxHp; run.hp = Math.max(1, Math.min(run.maxHp, run.hp + Math.max(0, g.maxHp))); }
+    if (g.gold) run.gold += g.gold;
+    for (let n = 0; n < (g.curse?.[1] ?? 0); n++) run.deck.push({ id: g.curse[0], up: false });
+  }
+}
+// Devil's bargains (`bargain`): strong charms with a catch. Up to n you don't have, from their own bag.
+function bargains(run, n) {
+  run.bags.bargains ??= bag(Object.keys(CHARMS).filter(k => CHARMS[k].bargain && mine(CHARMS[k], run.hero))); // runs saved before them
+  const keys = [];
+  for (let k = 0; k < n; k++) {
+    const x = fromBag(run.bags.bargains, run.r.charms, y => hasCharm(run, y) || keys.includes(y));
+    if (x && !hasCharm(run, x) && !keys.includes(x)) keys.push(x);
+  }
+  return keys;
+}
+// Take bargain i, or (i < 0) the plain charm it was offered against, if any.
+function takeOffer(run, i) {
+  const o = run.offer;
+  if (!o) return null;
+  const k = i >= 0 ? o.keys[i] : o.alt;
+  run.offer = null;
+  if (k && !hasCharm(run, k)) gainCharm(run, k);
+  return k ?? null;
 }
 
 // ---------- Rest, shop, events ----------
-const restHeal = run => (actOf(run).rest.full ? run.maxHp : Math.round(run.maxHp * (TUNE.rest - masSum(run, 'restCut'))) + (hasCharm(run, 'coconut') ? 15 : 0));
+const restHeal = run => (fxHas(run, 'noRest') ? 0 : actOf(run).rest.full ? run.maxHp
+  : Math.max(0, Math.round(run.maxHp * (TUNE.rest - masSum(run, 'restCut'))) + (hasCharm(run, 'coconut') ? 15 : 0) + fxSum(run, 'restAdd')));
 function rest(run) { run.hp = Math.min(run.maxHp, run.hp + restHeal(run)); }
 // Gang Gang Sara's grave, at a Chapter 3 rest stop instead of resting: Sara's Salt, the third gift.
 const graveHere = run => (run.act ?? 1) === 3 && !hasCharm(run, 'saraSalt');
@@ -656,11 +736,14 @@ function makeShop(run) {
     const id = fromBag(run.bags[rarity], r, x => cards.some(c => c.id === x));
     cards.push({ id, price: ri(r, ...TUNE.price[rarity]), sold: false });
   }
-  const charms = [];
+  const charms = [], off = 1 - fxSum(run, 'shopOff');
   for (let k = 0; k < 2; k++) {
     const key = fromBag(run.bags.charms, r, x => hasCharm(run, x) || charms.some(c => c.key === x));
     if (!hasCharm(run, key) && !charms.some(c => c.key === key)) charms.push({ key, price: ri(r, ...TUNE.price.charm), sold: false });
   }
+  const deal = rand(r) < TUNE.bargain.shop ? bargains(run, 1)[0] : null; // sometimes a Devil's bargain, dear
+  if (deal) charms.push({ key: deal, price: Math.round(ri(r, ...TUNE.price.charm) * TUNE.bargain.price), sold: false });
+  for (const c of [...cards, ...charms]) c.price = Math.round(c.price * off);
   const teas = [0, 1].map(() => ({ k: pick(r, TEA_KEYS), price: Math.round(ri(r, ...TUNE.price.tea) * (actOf(run).shop.cheapTea ? 0.5 : 1)), sold: false }));
   run.shop = { cards, charms, teas, removed: false };
 }
@@ -771,6 +854,41 @@ function opText(o, C, x = 1) {
   for (const k of Object.keys(STATUS_NAME)) if (o[k]) return `${STATUS_NAME[k]} ${o[k]}${to}`;
   return '';
 }
+// Charm text, built from the data like card text: "Fight start: Guard 4", "Every 3rd turn: Heal 4", "Catch: ...".
+const WHEN = { start: 'Fight start', turn: 'Each turn', attack: 'Each Attack you play', skill: 'Each Skill you play', power: 'Each Power you play',
+  third: '3rd card each turn', kill: 'A jumbie dies', hurt: 'A jumbie hurts you', shuffle: 'Your deck is shuffled', rhythm: 'Rhythm',
+  payout: 'Each payout', pay: 'Pay HP', counter: 'Each counter' };
+const STAT = k => STATUS_NAME[k] ?? k[0].toUpperCase() + k.slice(1);
+const ORD = n => `${n}${['', 'st', 'nd', 'rd'][n] ?? 'th'}`;
+function fxText(f) {
+  const lines = [], pm = n => (n > 0 ? `+${n}` : `−${-n}`);
+  for (const w of TRIGGERS) {
+    if (!f[w]) continue;
+    let head = w === 'turn' && f.every ? `Every ${ORD(f.every)} turn` : WHEN[w];
+    if (f.once) head = w === 'rhythm' ? 'Rhythm (once a turn)' : head.replace('Each ', 'First ').replace(' you play', ' each turn');
+    lines.push(`${head}: ${f[w].map(o => (o.lose ? `Lose ${o.lose} HP` : opText(o) + (w === 'hurt' && !o.all ? ' to it' : ''))).join(', ')}`);
+  }
+  const won = f.won ?? {}, gain = f.gain ?? {};
+  if (Object.keys(won).length) lines.push(`After each fight: ${[won.heal && `Heal ${won.heal}`, won.gold && `+${won.gold} gold`, won.maxHp && `Max HP +${won.maxHp}`].filter(Boolean).join(', ')}`);
+  if (gain.maxHp) lines.push(`Max HP ${pm(gain.maxHp)}`);
+  if (gain.curse) lines.push(`${gain.curse[1]} ${CARDS[gain.curse[0]].name} curse${gain.curse[1] > 1 ? 's join' : ' joins'} your deck`);
+  if (f.goldX) lines.push(`${pm(Math.round(f.goldX * 100))}% gold`);
+  if (f.shopOff) lines.push(`Shops are ${Math.round(f.shopOff * 100)}% cheaper`);
+  if (f.cards) lines.push(`Card rewards offer ${3 + f.cards} cards`);
+  if (f.restAdd) lines.push(`Rests heal ${Math.abs(f.restAdd)} ${f.restAdd > 0 ? 'more' : 'less'}`);
+  if (f.noRest) lines.push('Rests heal nothing');
+  if (f.teaRoom) lines.push(`Carry ${f.teaRoom} more bush tea`);
+  if (f.rare) lines.push('Rare cards turn up more often');
+  if (f.drawAdd) lines.push(`Draw ${Math.abs(f.drawAdd)} ${f.drawAdd > 0 ? 'more' : 'fewer'} card${Math.abs(f.drawAdd) > 1 ? 's' : ''} each turn`);
+  if (f.guardAdd) lines.push(`Cards that give Guard give ${f.guardAdd} more`);
+  for (const k of ['burn', 'shaken']) if (f[k + 'Up']) lines.push(`${STAT(k)} you give is ${f[k + 'Up']} higher`);
+  for (const [k, n] of Object.entries(f.foes ?? {})) lines.push(`Jumbies start each fight with ${STAT(k)} ${n}`);
+  for (const [k, n] of Object.entries(f.me ?? {})) lines.push(`You start each fight with ${STAT(k)} ${n}`);
+  if (f.blind) lines.push("You can't see what the jumbies will do");
+  return lines.join('. ');
+}
+for (const c of [...Object.values(CHARMS), ...CHARM_PAIRS]) { c.text ??= fxText(c); if (c.catch) c.catchText = fxText(c.catch); }
+
 // In a fight, an attack that will pay out shows its doubled damage, and a whip shows how many times it will hit.
 function cardText(c, C) {
   const d = cardDef(c);

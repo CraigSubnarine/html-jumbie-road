@@ -296,6 +296,16 @@ const roomName = k => (k === 'boss' ? `The ${ENEMIES[bossOf(run)].name}` : actOf
 const stName = k => STATUS_NAME[k] ?? k[0].toUpperCase() + k.slice(1); // Salted, Shaken, Burn, Tarred, Might, Boast, Ready, Chant
 const STS = [['salted', 'salt'], ['shaken', 'debuff'], ['burn', 'fire'], ['tar', 'tar'], ['might', 'buff'], ['boast', 'shout'], ['ready', 'ready'], ['chant', 'chant']];
 const pic = k => PIC[k] ?? ICON[k] ?? ''; // the big game-icons.net picture (js/icons.js), else our line icon
+// A charm's text, its catch (Devil's bargains) in red, and each charm it pairs with (gold once you have both).
+function charmLine(k) {
+  const ch = CHARMS[k];
+  return chips(ch.text) + (ch.catchText ? `<span class="catch">Catch: ${chips(ch.catchText)}</span>` : '')
+    + CHARM_PAIRS.filter(p => p.of.includes(k)).map(p => {
+      const other = p.of.find(x => x !== k), on = hasCharm(run, other);
+      return `<span class="charmpair ${on ? 'on' : ''}">${on ? '★ ' : ''}Pairs with ${on && !hasCharm(run, k) ? 'your ' : ''}${CHARMS[other].name}: <b>${p.name}</b>, ${chips(p.text)}</span>`;
+    }).join('');
+}
+const charmButton = (k, attr) => `<button class="charmware ${CHARMS[k].bargain ? 'deal' : ''}" ${attr}>${pic(CHARMS[k].icon)}<div><b>${CHARMS[k].name}</b><span>${charmLine(k)}</span></div></button>`;
 
 function cardHtml(c, o = {}) {
   const d = cardDef(c), rarity = CARDS[c.id].rarity;
@@ -326,6 +336,7 @@ function render() {
 }
 function view() {
   if (C) return 'fight';
+  if (run.offer) return 'offer';
   if (run.reward || run.pickRare && !ui.result) return 'reward';
   if (ui.result) return 'result';
   if (ui.pick || run.pendingRemove) return 'pick';
@@ -348,7 +359,10 @@ function renderHud() {
   const teas = C ? C.teas : run.teas ?? [];
   $('teas').innerHTML = teas.map((k, i) => `<button class="tea ${C && ui.tea === i ? 'sel' : ''}" data-tea="${i}" aria-label="${TEAS[k].name}">${pic(TEAS[k].icon)}</button>`).join('')
     + '<i class="tea empty"></i>'.repeat(Math.max(0, teaRoom(run) - teas.length));
-  $('charms').innerHTML = run.charms.map(k => `<button class="charm" data-charm="${k}" aria-label="${CHARMS[k].name}">${pic(CHARMS[k].icon)}</button>`).join('');
+  const paired = new Set(pairsOf(run).flatMap(p => p.of));
+  $('charms').innerHTML = run.charms.map(k => `<button class="charm ${paired.has(k) ? 'paired' : ''}" data-charm="${k}" aria-label="${CHARMS[k].name}">${pic(CHARMS[k].icon)}</button>`).join('');
+  const fresh = pairsOf(run).filter(p => !(run.pairsSeen ??= []).includes(p.name)); // a pair just made says so, once
+  if (fresh.length) { run.pairsSeen.push(...fresh.map(p => p.name)); toast(fresh.map(p => `<b>Pair! ${p.name}</b><br>${chips(p.text)}`).join('<br>'), 4000); sfx.rhythm(); }
   ambience();
 }
 
@@ -373,6 +387,14 @@ const VIEWS = {
         cls: [paysOut(C) && cardDef(h).type === 'attack' ? 'pay' : '', C.written.includes(h.id) ? 'written' : '', h.jinx ? 'jinx' : ''].join(' ') })).join('')}</div></div>`;
   },
 
+  offer: () => {
+    const o = run.offer, boss = !o.alt;
+    return `<div class="view scroll"><h2>${boss ? "The Devil's Bargain" : 'Something smells of brimstone'}</h2>
+      <p>${boss ? 'A voice laughs from somewhere far up the road: "Take one, nuh. Everything have a price." Each is strong, with a catch.' : 'Beside the plain charm the jumbie dropped lies a Devil\'s bargain: strong, with a catch. Take one of them.'}</p>
+      <div class="stack">${o.keys.map((k, i) => charmButton(k, `data-offer="${i}"`)).join('')}${o.alt ? charmButton(o.alt, 'data-offer="-1"') : ''}
+      ${boss ? '<button data-offer="-1">No deal</button>' : ''}</div></div>`;
+  },
+
   reward: () => {
     const rw = run.reward, ids = rw ? rw.cards : run.pickRare;
     const charm = rw?.charm && CHARMS[rw.charm];
@@ -380,7 +402,7 @@ const VIEWS = {
       <h2>${!rw ? 'Old knowledge' : rw.kind === 'boss' ? `The ${ENEMIES[bossOf(run)].name} falls!` : 'Victory!'}</h2>
       ${rw ? `<p class="gain">${ICON.gold} ${rw.gold < 0 ? '' : '+'}${rw.gold} gold</p>${rw.lost ? `<p>The imps got away with ${rw.lost} of your gold.</p>` : ''}` : '<p>The roots whisper. Learn one of these:</p>'}
       ${rw?.freed ? `<p>The Devil's ink runs out of his eyes. The ${ENEMIES[rw.freed].name} is free, and gives you this:</p>` : ''}
-      ${charm ? `<p class="gain">${pic(charm.icon)} ${charm.name}: ${chips(charm.text)}</p>` : ''}
+      ${charm ? `<p class="gain">${pic(charm.icon)} ${charm.name}: ${charmLine(rw.charm)}</p>` : ''}
       ${rw?.tea ? teaReward(rw) : ''}
       ${rw ? '<p>Add a card to your deck:</p>' : ''}
       <div class="cards">${ids.map(id => cardHtml({ id, up: false }, { attr: `data-take="${id}"`, cls: 'big' })).join('')}</div>
@@ -416,7 +438,7 @@ const VIEWS = {
     return `<div class="view scroll"><h2>${actOf(run).shop.name}</h2><p>${actOf(run).shop.text}</p>
       <div class="cards">${s.cards.map((w, i) => `<div class="ware ${w.sold ? 'sold' : ''}">${cardHtml({ id: w.id, up: false }, { attr: `data-buy="${i}" ${w.sold ? 'disabled' : ''}`, cls: 'big' })}
         <span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : `${ICON.gold}${w.price}`}</span></div>`).join('')}</div>
-      <div class="stack">${s.charms.map((w, i) => { const ch = CHARMS[w.key]; return `<button class="charmware ${w.sold ? 'sold' : ''}" data-buycharm="${i}" ${w.sold ? 'disabled' : ''}>${pic(ch.icon)}<div><b>${ch.name}</b><span>${chips(ch.text)}</span></div><span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : ICON.gold + w.price}</span></button>`; }).join('')}
+      <div class="stack">${s.charms.map((w, i) => { const ch = CHARMS[w.key]; return `<button class="charmware ${ch.bargain ? 'deal' : ''} ${w.sold ? 'sold' : ''}" data-buycharm="${i}" ${w.sold ? 'disabled' : ''}>${pic(ch.icon)}<div><b>${ch.bargain ? "Devil's bargain: " : ''}${ch.name}</b><span>${charmLine(w.key)}</span></div><span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : ICON.gold + w.price}</span></button>`; }).join('')}
         ${(s.teas ?? []).map((w, i) => { const t = TEAS[w.k]; return `<button class="charmware teaware ${w.sold ? 'sold' : ''}" data-buytea="${i}" ${w.sold ? 'disabled' : ''}>${pic(t.icon)}<div><b>${t.name}</b><span>${chips(t.text)}</span></div><span class="price ${run.gold < w.price ? 'poor' : ''}">${w.sold ? 'Sold' : ICON.gold + w.price}</span></button>`; }).join('')}
         <button data-action="shopRemove" ${s.removed ? 'disabled' : ''}>${s.removed ? 'Card removed' : `Remove a card · ${run.removeCost} gold`}</button>
         <button class="primary" data-action="leave">Leave</button></div></div>`;
@@ -480,6 +502,7 @@ function unitHtml(u, aiming = false, aimed = false) {
 function intentHtml(e) {
   const i = intentOf(C, e);
   if (!i) return '<div class="intent ghost"></div>';
+  if (fxHas(run, 'blind')) return '<div class="intent"><span class="dbf">?</span></div>'; // Douen's Hat
   return `<div class="intent">${i.dmg != null ? `<span class="atk">${ICON.attack}${i.dmg}${i.hits > 1 ? `×${i.hits}` : ''}</span>` : ''}${i.guard ? `<span class="def">${ICON.guard}</span>` : ''}`
     + `${i.buff ? `<span class="buf">${ICON.buff}</span>` : ''}${i.heal ? `<span class="buf">${ICON.heal}</span>` : ''}${i.debuff ? `<span class="dbf">${ICON.debuff}</span>` : ''}`
     + `${i.burnBoss ? `<span class="atk">${ICON.fire}</span>` : ''}${i.count ? `<span class="def">${pic('rice')}</span>` : ''}`
@@ -522,7 +545,7 @@ function unitTip(u) {
     + (p && paysOut(C) ? '<br><b>Ready to pay out:</b> your next attack deals double.' : '')
     + (p && u.st.ready > 0 ? `<br>Each jumbie that attacks you gets hit back for <b>${counterBase(C)}</b>.` : '')
     + (p ? Object.entries(u.powers).map(([k, n]) => `<br><b>${POWERS[k].name}:</b> ${chips(POWERS[k].text(n))}`).join('')
-      : `<br>Next: <b>${moveOf(u).name}</b> · ${chips(next)}${u.held?.length ? `<br>Holding: <b>${u.held.map(c => CARDS[c.id].name).join(', ')}</b>` : ''}`
+      : (fxHas(run, 'blind') ? "<br>Your Douen's Hat hides what it will do." : `<br>Next: <b>${moveOf(u).name}</b> · ${chips(next)}`) + `${u.held?.length ? `<br>Holding: <b>${u.held.map(c => CARDS[c.id].name).join(', ')}</b>` : ''}`
         + (u.stolen ? `<br>Holding <b>${u.stolen} of your gold</b>.` : '')
         + (ENEMIES[u.key].tear && C.written.length ? `<br>In the Book: <b>${C.written.map(id => CARDS[id].name).join(', ')}</b>. ${Math.max(0, ENEMIES[u.key].tear - C.pageDmg)} more damage this turn tears a page out.` : ''))
     + kwHtml(`${has} ${next}`);
@@ -690,6 +713,7 @@ function flushLog() {
     else if (L.t === 'debt') { pop(el, `${L.who} pays up!`, 'st gold', k); later(sfx.coin); }
     else if (L.t === 'regrow') { pop(el, 'Grows back!', 'heal', k); later(sfx.status); }
     else if (L.t === 'shield') pop(el, `Guard +${L.n}`, 'blk', k);
+    else if (L.t === 'charm') restart(document.querySelector(`#charms [data-charm="${L.k}"]`), 'fire');
   }
 }
 
@@ -848,6 +872,11 @@ function goNode(id) {
   if (run.event) EVENTS[run.event].pages?.forEach(meet);
   render();
   if (run.event) newPages(); // a fight tells you after you win it
+}
+function chooseOffer(i) {
+  const k = takeOffer(run, i);
+  if (k) { sfx.pan(4); toast(`<b>${CHARMS[k].name}</b> is yours.`); } else sfx.click();
+  render();
 }
 function takeReward(id) {
   const fromEvent = !run.reward;
@@ -1126,7 +1155,8 @@ $('game').addEventListener('click', e => {
   if (a === 'pause') return pauseGame();
   if (a === 'deck') return openDeck('deck');
   if (d.tea != null) return tapTea(Number(d.tea));
-  if (d.charm) { const ch = CHARMS[d.charm]; placeTip(`<b>${ch.name}</b><br>${chips(ch.text)}`, b, true); tipTimer = setTimeout(() => placeTip(null), 3500); return; }
+  if (d.charm) { const ch = CHARMS[d.charm]; placeTip(`<b>${ch.name}</b><br>${charmLine(d.charm)}`, b, true); tipTimer = setTimeout(() => placeTip(null), 5000); return; }
+  if (d.offer != null) return chooseOffer(Number(d.offer));
   if (C) {
     if (d.hand != null) return select(Number(d.hand));
     if (d.unit != null) return tapUnit(d.unit);
@@ -1285,4 +1315,5 @@ document.querySelector('#main .gear').innerHTML = ICON.gear;
 updateMain();
 showScreen('main');
 // For the playtest (tools/playtest.js): read-only peeks at the state.
+$('iconCredit').textContent = PIC_CREDIT.join(', ').replace(/, ([^,]*)$/, ' and $1'); // every icon artist, from tools/icons.js
 window.jr = { get run() { return run; }, get C() { return C; }, get busy() { return busy; }, get state() { return app.state; } };

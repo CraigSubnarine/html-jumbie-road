@@ -184,7 +184,7 @@ const KEYWORDS = {
 // Charms (relics). Effects live in rules.js, keyed by these names. `hero`: only that hero finds it.
 const CHARMS = {
   beads:    { name: 'Jumbie Beads', icon: 'beads', text: 'Fight start: Salted 1 to ALL' },
-  cocoaTea: { name: 'Cocoa Tea', icon: 'cup', text: 'After each fight: Heal 5' },
+  cocoaTea: { name: 'Cocoa Tea', icon: 'cup', text: 'After each fight: Heal 5', catch: { restAdd: -10 } },
   blue:     { name: 'Washing Blue', icon: 'blue', text: 'Fight start: Guard 8' },
   flambeau: { name: 'Flambeau', icon: 'fire', text: 'Fight start: Burn 3 to ALL' },
   steelpan: { name: 'Steelpan', hero: 'moko', icon: 'pan', text: 'On Rhythm: Draw 1' },
@@ -201,7 +201,7 @@ const CHARMS = {
   purse:    { name: "Robber's Purse", hero: 'robber', icon: 'money', text: 'Each payout: +5 gold' },
   tarWhip:  { name: 'Tarred Whip', hero: 'jab', icon: 'whip', text: 'Your first attack each fight hits twice. Rolling Calves take triple damage.' },
   pitchTar: { name: 'Pitch Lake Tar', hero: 'jab', icon: 'tar', text: 'Whips: Tarred 1 to what they hit' },
-  helmet:   { name: 'Horned Helmet', hero: 'jab', icon: 'helmet', text: 'Pay HP: Might +1 (once a turn)' },
+  helmet:   { name: 'Horned Helmet', hero: 'jab', icon: 'helmet', text: 'Pay HP: Might +1 (once a turn)', catch: { gain: { maxHp: -8 } } },
   molassesTin: { name: 'Molasses Tin', hero: 'jab', icon: 'molasses', text: 'A Tarred jumbie dies: Heal 3' },
   bois:     { name: 'Bois', hero: 'stick', icon: 'stick', text: 'Each turn: Ready 2' },
   chantVerse: { name: "Chantwell's Verse", hero: 'stick', icon: 'sing', text: 'Fight start: Chant +1' },
@@ -216,7 +216,114 @@ const CHARMS = {
   // The Spoilt Mas (`spoilt`: who gives it): beat one to free it and it gives you its charm. Never in a chest or a shop.
   powderTin: { name: "Sailor's Powder Tin", spoilt: 'fancySailor', icon: 'powderTin', text: 'Fight start: Shaken 2 to ALL' },
   devilFire: { name: "Blue Devil's Fire", spoilt: 'blueDevil', icon: 'fireBreath', text: 'Each turn: Burn 1 to ALL' },
+  // ---- Charms written as data (rules.js "Charms written as data"): their text is built from what they do. ----
+  // Fight start
+  doubles:     { name: 'Doubles', icon: 'doubles', start: [{ draw: 2 }] },
+  pepperpot:   { name: 'Pepperpot', icon: 'pepperpot', start: [{ guard: 3 }, { burn: 2, random: true }] },
+  conch:       { name: 'Conch Shell', icon: 'conch', start: [{ dmg: 5, all: true }] },
+  coalPot:     { name: 'Coal Pot', icon: 'coalPot', start: [{ burn: 2, all: true }, { guard: 4 }] },
+  chacChac:    { name: 'Chac-Chac', icon: 'chacChac', start: [{ shaken: 2, random: true }, { draw: 1 }] },
+  tassa:       { name: 'Tassa Drum', icon: 'tassa', start: [{ beats: 1 }, { draw: 1 }] },
+  sorrel:      { name: 'Sorrel', icon: 'sorrel', start: [{ salted: 1, all: true }, { draw: 1 }] },
+  cassava:     { name: 'Cassava Bread', icon: 'cassava', start: [{ guard: 6 }, { shaken: 1, all: true }] },
+  seine:       { name: 'Seine Net', icon: 'seine', start: [{ tar: 3, all: true }] },
+  cricketBat:  { name: 'Cricket Bat', icon: 'cricketBat', start: [{ dmg: 6, random: true }] },
+  // Each turn
+  cocoaPod:    { name: 'Cocoa Pod', icon: 'cocoaPod', every: 2, turn: [{ guard: 3 }] },
+  lamp:        { name: 'Kerosene Lamp', icon: 'lamp', turn: [{ burn: 1, random: true }] },
+  lime:        { name: 'Lime', icon: 'lime', every: 2, turn: [{ salted: 1, random: true }] },
+  whistle:     { name: 'Band Whistle', icon: 'whistle', every: 2, turn: [{ draw: 1 }] },
+  ironBell:    { name: 'The Iron', icon: 'ironBell', every: 3, turn: [{ beats: 1 }] },
+  hammock:     { name: 'Hammock', icon: 'hammock', every: 4, turn: [{ heal: 3 }] },
+  mosquitoCoil:{ name: 'Mosquito Coil', icon: 'mosquitoCoil', every: 2, turn: [{ dmg: 3, all: true }] },
+  birdPepper:  { name: 'Bird Pepper', icon: 'birdPepper', every: 2, turn: [{ burn: 2, all: true }] },
+  kite:        { name: 'Kite', icon: 'kite', every: 2, turn: [{ shaken: 1, all: true }] },
+  // Cards you play
+  caneStalk:   { name: 'Cane Stalk', icon: 'caneStalk', attack: [{ guard: 1 }] },
+  spinningTop: { name: 'Spinning Top', icon: 'spinningTop', attack: [{ dmg: 1, random: true }] },
+  marbles:     { name: 'Marbles', icon: 'marbles', once: true, attack: [{ draw: 1 }] },
+  slingshot:   { name: 'Catapult', icon: 'slingshot', once: true, attack: [{ dmg: 3, random: true }] },
+  bambooCannon:{ name: 'Bamboo Cannon', icon: 'bambooCannon', once: true, attack: [{ burn: 2, random: true }] },
+  cocoyeaBroom:{ name: 'Cocoyea Broom', icon: 'cocoyeaBroom', skill: [{ dmg: 2, random: true }] },
+  flourBag:    { name: 'Flour Bag', icon: 'flourBag', skill: [{ guard: 1 }] },
+  mortar:      { name: 'Mortar and Pestle', icon: 'mortar', once: true, skill: [{ draw: 1 }] },
+  tamarindBall:{ name: 'Tamarind Ball', icon: 'tamarindBall', once: true, skill: [{ shaken: 1, random: true }] },
+  bandFlag:    { name: 'Band Flag', icon: 'bandFlag', power: [{ draw: 2 }] },
+  costumeWire: { name: 'Costume Wire', icon: 'costumeWire', power: [{ guard: 8 }] },
+  engineRoom:  { name: 'Engine Room', icon: 'engineRoom', third: [{ dmg: 2, all: true }] },
+  bottleSpoon: { name: 'Bottle and Spoon', icon: 'bottleSpoon', third: [{ guard: 2 }] },
+  cuatro:      { name: 'Cuatro', icon: 'cuatro', third: [{ heal: 1 }] },
+  boxBass:     { name: 'Box Bass', icon: 'boxBass', third: [{ might: 1 }] },
+  // When a jumbie dies, hurts you, or your deck is shuffled
+  corbeau:     { name: 'Corbeau Feather', icon: 'corbeau', kill: [{ heal: 3 }] },
+  fireflyJar:  { name: 'Firefly Jar', icon: 'fireflyJar', kill: [{ burn: 4, all: true }] },
+  tinCup:      { name: 'Tin Cup', icon: 'tinCup', kill: [{ beats: 1 }, { draw: 1 }] },
+  pomerac:     { name: 'Pomerac Seed', icon: 'pomerac', kill: [{ draw: 2 }] },
+  coffinNail:  { name: 'Coffin Nail', icon: 'coffinNail', kill: [{ might: 2 }] },
+  bananaLeaf:  { name: 'Banana Leaf', icon: 'bananaLeaf', kill: [{ guard: 4 }] },
+  silkThorn:   { name: 'Silk Cotton Thorn', icon: 'silkThorn', hurt: [{ dmg: 3 }] },
+  pricklyPear: { name: 'Prickly Pear', icon: 'pricklyPear', hurt: [{ shaken: 1 }] },
+  jackSpaniard:{ name: 'Jack Spaniard Nest', icon: 'jackSpaniard', hurt: [{ burn: 2 }] },
+  allFours:    { name: 'All Fours Deck', icon: 'allFours', shuffle: [{ beats: 1 }] },
+  dominoes:    { name: 'Domino Set', icon: 'dominoes', shuffle: [{ guard: 6 }] },
+  warri:       { name: 'Warri Board', icon: 'warri', shuffle: [{ dmg: 6, all: true }] },
+  // Between fights, and always on
+  bakeShark:   { name: 'Bake and Shark', icon: 'bakeShark', won: { heal: 3, gold: 5 } },
+  seaGrape:    { name: 'Sea Grape', icon: 'seaGrape', won: { maxHp: 1 } },
+  sousou:      { name: 'Sou-Sou Card', icon: 'sousou', won: { gold: 10 } },
+  huckster:    { name: "Huckster's Scale", icon: 'huckster', shopOff: 0.25 },
+  marketBasket:{ name: 'Market Basket', icon: 'marketBasket', cards: 1 },
+  breadfruit:  { name: 'Breadfruit', icon: 'breadfruit', gain: { maxHp: 10 } },
+  callaloo:    { name: 'Callaloo', icon: 'callaloo', restAdd: 10, gain: { maxHp: 5 } },
+  pepperSeeds: { name: 'Pepper Seeds', icon: 'pepperSeeds', burnUp: 1 },
+  tamarindRod: { name: 'Tamarind Rod', icon: 'tamarindRod', shakenUp: 1 },
+  galvanize:   { name: 'Galvanize Sheet', icon: 'galvanize', guardAdd: 1 },
+  // One hero's own
+  stiltRibbons:{ name: 'Stilt Ribbons', hero: 'moko', icon: 'stiltRibbons', rhythm: [{ guard: 4 }] },
+  stiltCaps:   { name: 'Stilt Caps', hero: 'moko', icon: 'stiltCaps', rhythm: [{ dmg: 5, random: true }] },
+  mokoPlume:   { name: "Moko's Plume", hero: 'moko', icon: 'mokoPlume', once: true, rhythm: [{ beats: 1 }] },
+  gunBelt:     { name: 'Gun Belt', hero: 'robber', icon: 'gunBelt', payout: [{ guard: 4 }] },
+  goldTooth:   { name: 'Gold Tooth', hero: 'robber', icon: 'goldTooth', payout: [{ draw: 2 }] },
+  jabChains:   { name: 'Jab Chains', hero: 'jab', icon: 'jabChains', pay: [{ guard: 2 }] },
+  greasePot:   { name: 'Grease Pot', hero: 'jab', icon: 'greasePot', attack: [{ tar: 1, random: true }, { burn: 1, random: true }] },
+  gayelleFlag: { name: 'Gayelle Flag', hero: 'stick', icon: 'gayelleFlag', counter: [{ heal: 1 }] },
+  drumSkin:    { name: 'Drum Skin', hero: 'stick', icon: 'drumSkin', start: [{ chant: 2 }] },
+  // Devil's bargains (`bargain`): strong, with a catch you see before you take it. A boss offers three, a strong jumbie
+  // sometimes one, some shops sell one (rules.js `bargains`).
+  devilDrum:   { name: "Devil's Drum", bargain: true, icon: 'devilDrum', turn: [{ beats: 1 }], catch: { noRest: true } },
+  douenHat:    { name: "Douen's Hat", bargain: true, icon: 'douenHat', start: [{ might: 2 }], catch: { blind: true } },
+  bookQuill:   { name: "Bookman's Quill", bargain: true, icon: 'bookQuill', drawAdd: 1, catch: { gain: { curse: ['badLuck', 1] } } },
+  goldJar:     { name: "Dutchman's Gold Jar", bargain: true, icon: 'goldJar', goldX: 1, catch: { gain: { maxHp: -6 } } },
+  paddle:      { name: "Massacooraman's Paddle", bargain: true, icon: 'paddle', turn: [{ guard: 4 }], catch: { drawAdd: -1 } },
+  fireSkin:    { name: "Soucouyant's Fire", bargain: true, icon: 'fireSkin', start: [{ burn: 6, all: true }], catch: { me: { burn: 2 } } },
+  cottonSeed:  { name: 'Silk Cotton Seed', bargain: true, icon: 'cottonSeed', gain: { maxHp: 20 }, catch: { foes: { might: 1 } } },
+  horseShoe:   { name: 'Three-Foot Horseshoe', bargain: true, icon: 'horseShoe', start: [{ beats: 2 }, { draw: 2 }], catch: { start: [{ lose: 2 }] } },
+  lagahooChain:{ name: "Lagahoo's Chain", bargain: true, icon: 'lagahooChain', attack: [{ dmg: 2, all: true }], catch: { me: { shaken: 2 } } },
+  oleGourd:    { name: "Ole Higue's Gourd", bargain: true, icon: 'oleGourd', won: { heal: 8 }, catch: { cards: -1 } },
 };
+
+// Pairs: own both and the pair's own effect switches on too (the same keys as a charm). A charm's tip names its partner.
+const CHARM_PAIRS = [
+  { name: 'Slight Pepper', of: ['doubles', 'pepperSeeds'], start: [{ burn: 2, all: true }] },
+  { name: 'Canboulay', of: ['flambeau', 'lamp'], turn: [{ burn: 1, all: true }] },
+  { name: 'Chow', of: ['lime', 'birdPepper'], start: [{ salted: 1, all: true }, { burn: 1, all: true }] },
+  { name: 'Maracas Bay', of: ['bakeShark', 'seine'], won: { heal: 4 } },
+  { name: 'Tamboo Band', of: ['tamboo', 'bottleSpoon'], third: [{ draw: 1 }] },
+  { name: 'Crop Over', of: ['cutlass', 'caneStalk'], start: [{ might: 1 }] },
+  { name: 'Rum Shop Table', of: ['dominoes', 'allFours'], shuffle: [{ guard: 4 }, { beats: 1 }] },
+  { name: 'Gravedigger', of: ['corbeau', 'coffinNail'], kill: [{ guard: 5 }] },
+  { name: 'Bush Fence', of: ['silkThorn', 'pricklyPear'], hurt: [{ dmg: 3 }] },
+  { name: 'Mas Band', of: ['whistle', 'bandFlag'], power: [{ beats: 1 }] },
+  { name: 'Parang Side', of: ['cuatro', 'boxBass'], third: [{ draw: 1 }] },
+  { name: 'Ole Mas', of: ['powderTin', 'devilFire'], start: [{ dmg: 6, all: true }] },
+  { name: 'Road March', of: ['tassa', 'engineRoom'], third: [{ beats: 1 }] },
+  { name: 'Market Day', of: ['huckster', 'sousou'], won: { gold: 10 } },
+  { name: "Tantie's Kitchen", of: ['cocoaTea', 'coconut'], won: { heal: 3 } },
+  { name: 'Full Costume', of: ['stiltRibbons', 'stiltCaps'], once: true, rhythm: [{ draw: 1 }] },
+  { name: "Robber's Getup", of: ['gunBelt', 'goldTooth'], payout: [{ boast: 2 }] },
+  { name: 'Ole Jab', of: ['jabChains', 'greasePot'], pay: [{ dmg: 3, all: true }] },
+  { name: 'Kalinda Yard', of: ['gayelleFlag', 'drumSkin'], counter: [{ guard: 2 }] },
+];
 
 // Bush teas and bottles: one use each, on your turn in a fight (tap it up top). You carry TUNE.tea.carry (1 more with
 // the Ice Box). They drop after some fights, shops sell them and a few folk tales give them. Folk remedies from
@@ -393,7 +500,7 @@ const ENEMIES = {
       moves: { collect: { name: 'Collect', ops: [{ dmg: 18 }] }, brimstone: { name: 'Brimstone', ops: [{ dmg: 11 }, { burn: 3 }] },
         regrow: { name: 'The Roots Grow Back', ops: [{ regrow: 'root' }, { guard: 12 }] } } },
     taunts: ["Every jumbie on this island owe me. Before J'ouvert, your name go be mine.", 'This tree is MINE! Every root, every soul!'] },
-  root: { name: 'Root', art: 'root', hp: [16, 16], minion: true, page: 'devil', cycle: ['debt', 'grip'],
+  root: { name: 'Root', art: 'root', hp: [16, 16], minion: true, regrows: true, page: 'devil', cycle: ['debt', 'grip'],
     note: 'While a root stands, the jumbies keep paying their debts to the Devil. Cut it, though it grows back.',
     debtors: ['The Soucouyant', 'The Lagahoo', 'La Diablesse', 'The Massacooraman', 'The Lusca', 'The Saapin', 'Ole Higue', 'The Dutchman'],
     moves: { debt: { name: 'Call in a Debt', ops: [{ debt: 1 }] }, grip: { name: 'Grip', ops: [{ dmg: 3 }] } } },
@@ -1210,7 +1317,9 @@ const TUNE = {
   rareStep: 0.01, // the rare chance rises this much after each offer without a rare, and resets when one shows
   price: { common: [45, 55], uncommon: [70, 80], rare: [140, 160], charm: [150, 210], remove: 75, removeStep: 25, tea: [45, 60] },
   tea: { carry: 2, drop: 0.4 }, // bush teas you can carry, and the chance one drops after a fight
+  bargain: { elite: 0.25, shop: 0.4, price: 1.6 }, // Devil's bargains: chance a strong jumbie offers one, chance a shop sells one, its price × a charm's
   rest: 0.3, // share of max HP healed
   nightScale: 0.2, // enemy HP and damage +20% for each night after the first
+  actScale: [1, 1.08, 1.15, 1.3], // enemy HP and damage in each chapter (the charms make later chapters easier)
   score: { floor: 10, fight: 25, elite: 75, boss: 400, perfect: 15, nightMult: 0.5, masMult: 0.1 }, // each Higher Mas level: points +10%
 };

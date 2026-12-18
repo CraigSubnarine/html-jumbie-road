@@ -63,6 +63,12 @@
   #charms { flex: 1; display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
   .charm { flex: none; min-height: 36px; width: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--panel2); border: 1.5px solid var(--line); color: var(--gold); }
   .charm svg { width: 20px; height: 20px; }
+  .charm.paired { border-color: var(--gold); box-shadow: 0 0 0 2px rgb(255 210 58 / .3); } /* one of a pair you own */
+  .charm.fire { animation: charmFire .5s ease-out; }
+  @keyframes charmFire { 35% { transform: scale(1.25); box-shadow: 0 0 0 4px var(--gold); } }
+  .catch { display: block; color: #ff8a8a; } .charmpair { display: block; font-size: .92em; opacity: .85; } .charmpair.on { color: var(--gold); opacity: 1; }
+  #tip .catch { color: #b8202a; } #tip .charmpair.on { color: #a0500a; }
+  .charmware.deal { border-color: #c8404a; background: linear-gradient(#3a1630, var(--panel2)); } /* a Devil's bargain */
   /* Bush teas: green rounded squares, so they don't read as charms. Dashed squares are room for more. */
   #teas { flex: none; display: flex; gap: 4px; }
   .tea { min-height: 40px; width: 40px; padding: 0; border-radius: 12px; display: grid; place-items: center; background: #1f4a3a; border: 2px solid #7af2a0; color: #c8ffd8; transition: transform .12s; }
@@ -439,11 +445,12 @@
       <li>Finish Chapter 1 to unlock the <b>Midnight Robber</b>. His <b>Boast</b> builds up, and at 5 his next attack pays out: double damage, and every jumbie Shaken.</li>
       <li>After each fight, add a card to your deck (or skip). Rest or practise at <b>Tantie's Porch</b>, shop at <b>the Parlour</b>, and <b>?</b> is a folk tale.</li>
       <li><b>Bush teas and bottles</b> (the green squares up top) are one use each, in a fight on your turn: tap one to read it, then tap it again to use it (throw a Bag of Rice by tapping a jumbie). You carry 2. They drop after some fights, and shops sell them.</li>
+      <li><b>Charms</b> (the round icons up top) work all the time: tap one to read it. Some come in <b>pairs</b>: own both and a bonus switches on (gold ring). A <b>Devil's bargain</b> is a strong charm with a catch, in red: every boss offers three, and you can say no deal.</li>
       <li><b>Higher Mas:</b> win a run (reach dawn) to open Higher Mas 1, a harder road, and win that to open the next, up to 8. Pick the level on Choose your mas. Each level keeps the twists below it, adds one more, and is worth 10% more points. The Daily road is always plain.</li>
       <li>Your run saves at every step on the map. A fight you leave starts again from its first turn.</li>
       <li>Keyboard: number keys pick a card, Enter plays it, arrow keys aim, E ends your turn.</li>
     </ol>
-    <p class="hint">Card pictures from game-icons.net by Lorc, Delapouite, Carl Olsen, Sbed and Skoll (CC BY 3.0). Sounds and sparks by Kenney (CC0). Night crickets by Ted Kerr (CC0).</p>
+    <p class="hint">Card and charm pictures from game-icons.net by <span id="iconCredit">Lorc, Delapouite and others</span> (CC BY 3.0). Sounds and sparks by Kenney (CC0). Night crickets by Ted Kerr (CC0).</p>
     <button class="primary" data-action="back">Back</button>
   </section>
 

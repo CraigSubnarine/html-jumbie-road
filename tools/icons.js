@@ -31,6 +31,22 @@ const PICK = {
   teapot: 'teapot-leaves', mug: 'coffee-mug', jar: 'mason-jar', pepper: 'chili-pepper', garlic: 'garlic', cooler: 'cooler',
   // The Spoilt Mas
   powderTin: 'dust-cloud', fireBreath: 'fire-breath',
+  // Charms written as data
+  doubles: 'tacos', pepperpot: 'cooking-pot', conch: 'nautilus-shell', coalPot: 'coal-pile', chacChac: 'maracas', tassa: 'gong',
+  sorrel: 'standing-potion', cassava: 'sliced-bread', seine: 'fishing-net', cricketBat: 'cricket-bat', cocoaPod: 'fruiting',
+  lamp: 'old-lantern', lime: 'cut-lemon', ironBell: 'metal-bar', hammock: 'clothesline', mosquitoCoil: 'wire-coil',
+  birdPepper: 'bell-pepper', kite: 'kite', caneStalk: 'sugar-cane', spinningTop: 'spinning-top', marbles: 'marbles',
+  slingshot: 'slingshot', bambooCannon: 'thrown-charcoal', cocoyeaBroom: 'broom', flourBag: 'flour', mortar: 'pestle-mortar',
+  tamarindBall: 'berries-bowl', bandFlag: 'trumpet-flag', costumeWire: 'sewing-needle', engineRoom: 'oil-drum', bottleSpoon: 'spoon',
+  cuatro: 'guitar', boxBass: 'guitar-bass-head', corbeau: 'vulture', fireflyJar: 'candle-flame', tinCup: 'empty-metal-bucket',
+  pomerac: 'apple-seeds', coffinNail: 'coiled-nail', bananaLeaf: 'banana', silkThorn: 'thorn-helix', pricklyPear: 'cactus',
+  jackSpaniard: 'wasp-sting', allFours: 'card-10-hearts', dominoes: 'domino-tiles', warri: 'empty-chessboard', bakeShark: 'shark-fin',
+  seaGrape: 'grapes', sousou: 'piggy-bank', huckster: 'kitchen-scale', marketBasket: 'basket', breadfruit: 'kiwi-fruit',
+  callaloo: 'camp-cooking-pot', pepperSeeds: 'seedling', tamarindRod: 'dead-wood', galvanize: 'metal-plate',
+  stiltRibbons: 'ribbon', stiltCaps: 'metal-boot', mokoPlume: 'two-feathers', gunBelt: 'belt-buckles', goldTooth: 'tooth',
+  jabChains: 'breaking-chain', greasePot: 'cauldron', gayelleFlag: 'flag-objective', drumSkin: 'rolled-cloth',
+  devilDrum: 'drum-kit', douenHat: 'cork-hat', bookQuill: 'scroll-quill', goldJar: 'gold-stack', paddle: 'paddles',
+  fireSkin: 'flaming-sheet', cottonSeed: 'plant-seed', horseShoe: 'horseshoe', lagahooChain: 'andromeda-chain', oleGourd: 'covered-jar',
 };
 
 const authors = new Set(), out = {};

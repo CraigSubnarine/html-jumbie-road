@@ -479,6 +479,70 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check('beat him and every coin he took comes back', U.over === 'win' && U.lost === 0);
 }
 
+// --- Charms written as data, pairs and Devil's bargains ---
+{
+  const KEYS = new Set([...TRIGGERS, 'name', 'icon', 'text', 'catchText', 'hero', 'every', 'once', 'won', 'gain', 'goldX', 'shopOff', 'cards', 'restAdd', 'noRest',
+    'teaRoom', 'rare', 'drawAdd', 'guardAdd', 'burnUp', 'shakenUp', 'foes', 'me', 'blind', 'catch', 'bargain', 'gift', 'spoilt', 'where', 'of']);
+  const OPS = new Set(['dmg', 'hits', 'all', 'random', 'guard', 'heal', 'draw', 'beats', 'might', 'boast', 'ready', 'chant', 'salted', 'shaken', 'burn', 'tar', 'lose']);
+  const fxs = [...Object.entries(CHARMS).flatMap(([k, c]) => [[k, c], ...(c.catch ? [[`${k} catch`, c.catch]] : [])]), ...CHARM_PAIRS.map(p => [p.name, p])];
+  const bad = fxs.flatMap(([k, f]) => [...Object.keys(f).filter(x => !KEYS.has(x)), ...TRIGGERS.flatMap(w => (f[w] ?? []).flatMap(o => Object.keys(o).filter(x => !OPS.has(x))))].map(x => `${k}.${x}`));
+  const names = Object.values(CHARMS).map(c => c.name);
+  check('at least 100 charms', names.length >= 100, String(names.length));
+  check('every charm is made only of keys the rules know', !bad.length, bad.join(' '));
+  check('every charm has words, and every catch too', Object.values(CHARMS).every(c => c.text && (!c.catch || c.catchText)));
+  check('no two charms share a name', new Set(names).size === names.length);
+  check('a shuffle charm never draws (it would draw while drawing)', fxs.every(([, f]) => !(f.shuffle ?? []).some(o => o.draw)));
+  check('every pair is two real charms that one hero can own', CHARM_PAIRS.every(p => p.of.length === 2 && p.of.every(k => CHARMS[k]) && Object.keys(HEROES).some(h => p.of.every(k => mine(CHARMS[k], h)))));
+  check('every Devil\'s bargain has a catch, and none is a plain find', Object.values(CHARMS).every(c => !c.bargain || c.catch)
+    && Object.keys(HEROES).every(h => !newRun('FX', { hero: h }).bags.charms.all.some(k => CHARMS[k].bargain)));
+
+  const withCharms = (keys, charms, hero = 'moko') => { const r = newRun('FX', { hero }); r.charms = []; for (const k of charms) gainCharm(r, k); r.fight = { kind: 'fight', enemies: keys, n: 0 }; return startFight(r); };
+  const A = withCharms(['bacoo'], ['pepperpot', 'cocoaPod']);
+  check('fight start and every 2nd turn: Pepperpot (Guard 3, Burn 2) and the Cocoa Pod (not on turn 1)', A.enemies[0].st.burn === 2 && A.p.guard === 3, `${A.enemies[0].st.burn} ${A.p.guard}`);
+  const W = withCharms(['bacoo'], ['whistle']), h1 = W.hand.length; W.p.hp = 999; enemyTurn(W);
+  check('every 2nd turn: the Band Whistle draws on turn 2, not turn 1', h1 === 5 && W.hand.length === 6, `${h1} ${W.hand.length}`);
+  const M = withCharms(['bacoo'], ['marbles']); M.p.beats = 9; hand(M, ['kick', 'kick', 'kick']);
+  playCard(M, 0, 0); const n1 = M.hand.length; playCard(M, 0, 0);
+  check('first Attack each turn: Marbles draws once, not twice', n1 === 3 && M.hand.length === 2, `${n1} ${M.hand.length}`);
+  const K = withCharms(['douen', 'douen'], ['corbeau']); K.p.hp = 30; hurt(K, K.enemies[0], 999);
+  check('a jumbie dies: the Corbeau Feather heals 3', K.p.hp === 33, String(K.p.hp));
+  const R = withCharms(['devil', 'root', 'root', 'root'], ['corbeau']); R.p.hp = 30; hurt(R, R.enemies[1], 999);
+  check("but not for the Devil's roots, which grow back", R.p.hp === 30, String(R.p.hp));
+  const T = withCharms(['douen'], ['silkThorn']); T.p.hp = 999; T.enemies[0].intent = 'scratch'; const dh = T.enemies[0].hp; enemyTurn(T);
+  check('a jumbie hurts you: the Silk Cotton Thorn hits it back for 3', T.enemies[0].hp === dh - 3, `${dh} -> ${T.enemies[0].hp}`);
+  const S2 = withCharms(['bacoo'], ['doubles', 'pepperSeeds']);
+  check('a pair: Doubles + Pepper Seeds make Slight Pepper (Burn 2 to all, +1 from the seeds)', pairsOf(S2.run).map(p => p.name).join() === 'Slight Pepper' && S2.enemies[0].st.burn === 3, String(S2.enemies[0].st.burn));
+  const G = newRun('FX'); G.charms = []; const hp0 = G.maxHp, deck0 = G.deck.length;
+  gainCharm(G, 'goldJar'); gainCharm(G, 'bookQuill'); gainCharm(G, 'devilDrum'); gainCharm(G, 'marketBasket');
+  check("bargains' catches: the Gold Jar costs 6 max HP, the Quill adds a Bad Luck, the Devil's Drum stops rests healing",
+    G.maxHp === hp0 - 6 && G.deck.length === deck0 + 1 && G.deck.some(c => c.id === 'badLuck') && restHeal(G) === 0, `${G.maxHp} ${G.deck.length} ${restHeal(G)}`);
+  check('the Market Basket offers 4 cards', cardOffer(G, 'fight').length === 4);
+  const D = withCharms(['bacoo'], ['devilDrum', 'bookQuill', 'douenHat']);
+  check("in a fight: the Devil's Drum gives a Beat, the Quill a card, the Douen's Hat Might 2 and hides intents", D.p.beats === 4 && D.hand.length === 6 && D.p.st.might === 2 && fxHas(D.run, 'blind'), `${D.p.beats} ${D.hand.length} ${D.p.st.might}`);
+  const F = withCharms(['bacoo'], ['fireSkin', 'horseShoe']);
+  check("Soucouyant's Fire: Burn 6 on them, Burn 2 on you (it ticks at once); the Horseshoe: 2 Beats and 2 cards for 2 HP", F.enemies[0].st.burn === 6 && F.p.st.burn === 1 && F.p.beats === 5 && F.hand.length === 7 && F.p.hp === F.p.maxHp - 2 - 2, `${F.enemies[0].st.burn} ${F.p.st.burn} ${F.p.beats} ${F.hand.length} ${F.p.hp}`);
+  const c0 = newRun('FX'); c0.charms = []; const rest0 = restHeal(c0); gainCharm(c0, 'cocoaTea'); const h0 = newRun('FX', { hero: 'jab' }); const jmax = h0.maxHp; gainCharm(h0, 'helmet');
+  check('the two strongest old charms now have a catch: Cocoa Tea (rests heal 10 less), Horned Helmet (max HP −8)', restHeal(c0) === rest0 - 10 && h0.maxHp === jmax - 8, `${rest0} ${restHeal(c0)} ${h0.maxHp}`);
+
+  const win = (keys, kind) => { const C = withCharms(keys, []); C.kind = kind; for (const e of C.enemies) hurt(C, e, 9999); return [C.run, fightWon(C)]; };
+  const [b1] = win(['soucouyant'], 'boss');
+  check("every boss offers 3 different Devil's bargains", b1.offer?.keys.length === 3 && new Set(b1.offer.keys).size === 3 && b1.offer.keys.every(k => CHARMS[k].bargain) && !b1.offer.alt, JSON.stringify(b1.offer));
+  const took = takeOffer(b1, 1);
+  check('take one and it is yours, and the offer is gone', hasCharm(b1, took) && !b1.offer);
+  const [b2] = win(['devil', 'root', 'root', 'root'], 'boss');
+  check('but the Devil makes no offer once he is beaten', !b2.offer);
+  const keep = TUNE.bargain.elite; TUNE.bargain.elite = 1;
+  const [e1, er] = win(['lagahoo'], 'elite'); TUNE.bargain.elite = keep;
+  check('a strong jumbie can offer one bargain against its plain charm', e1.offer?.keys.length === 1 && e1.offer.alt && !CHARMS[e1.offer.alt].bargain && !er.charm, JSON.stringify(e1.offer));
+  const alt = e1.offer.alt; takeOffer(e1, -1);
+  check('turn it down and you get the plain charm', hasCharm(e1, alt) && !e1.offer);
+  const keepS = TUNE.bargain.shop; TUNE.bargain.shop = 1;
+  const s1 = newRun('FXSHOP'); s1.charms = []; makeShop(s1); const s2 = newRun('FXSHOP'); s2.charms = []; gainCharm(s2, 'huckster'); makeShop(s2); TUNE.bargain.shop = keepS;
+  const deal = s1.shop.charms.find(c => CHARMS[c.key].bargain);
+  check('some shops sell a bargain, dear', deal && deal.price >= TUNE.price.charm[0] * TUNE.bargain.price, JSON.stringify(deal));
+  check("the Huckster's Scale makes everything 25% cheaper", s2.shop.cards.every((c, i) => c.price === Math.round(s1.shop.cards[i].price * 0.75)), `${s1.shop.cards[0].price} ${s2.shop.cards[0].price}`);
+}
+
 // --- The Spoilt Mas: old mas the Devil has written into his Book ---
 {
   const gifted = (keys, charms) => { const r = newRun('GF'); r.charms = charms; r.fight = { kind: 'fight', enemies: keys, n: 0 }; return startFight(r); };
@@ -527,7 +591,7 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   run.fight = null; run.pos = 2; enterNode(run, 3);
   check('the Devil comes with three roots', String(run.fight.enemies) === 'devil,root,root,root');
   const D = startFight(run);
-  check('with rum and rice poured, each root has half its HP', D.enemies.slice(1).every(r => r.hp === 8 && r.maxHp === 8));
+  check('with rum and rice poured, each root has half its HP', D.enemies.slice(1).every(r => r.maxHp === Math.ceil(Math.round(16 * D.enemies[1].scale) / 2) && r.hp === r.maxHp));
   nextNight(run);
   check('a new night forgets the rum, but keeps the gifts', !run.weakRoots && run.act === 1 && hasGifts(run));
 
@@ -752,7 +816,8 @@ function botTeas(C) {
 function botTurn(C) {
   botTeas(C);
   for (let k = 0; k < 20 && !C.over && C.phase === 'player'; k++) {
-    const incoming = alive(C).reduce((a, e) => { const i = intentOf(C, e); return a + (i?.dmg ? i.dmg * i.hits : 0); }, 0);
+    const incoming = fxHas(C.run, 'blind') ? 8 * alive(C).length // under the Douen's Hat it can't see them either
+      : alive(C).reduce((a, e) => { const i = intentOf(C, e); return a + (i?.dmg ? i.dmg * i.hits : 0); }, 0);
     const target = targets(C).reduce((a, e) => (e.hp + e.guard < a.hp + a.guard ? e : a));
     let best = -1, bs = 0;
     C.hand.forEach((c, i) => {
@@ -804,6 +869,7 @@ function botRun(seed, hero = 'moko', mas = 0) {
       if (C.over !== 'win') return { won: false, cleared, faced, act: run.act, floor: run.floor, by: run.fight.enemies.join('+'), hpLost };
       hpLost[type].push(hp0 - C.p.hp);
       const rw = fightWon(C);
+      if (run.offer) takeOffer(run, 0); // it always takes the first bargain
       takeCard(run, [...rw.cards].sort((a, b) => RANK[CARDS[b].rarity] - RANK[CARDS[a].rarity])[0]);
       if (type === 'boss' && ++cleared && lastAct(run)) return { won: true, cleared, faced, act: run.act, hp: run.hp, hpLost, score: run.score };
       if (type === 'boss') nextAct(run);
