@@ -342,6 +342,7 @@
   #main { position: relative; }
   #main .gear { position: absolute; top: 10px; right: 10px; width: 48px; min-height: 48px; padding: 0; display: grid; place-items: center; }
   #main .gear svg { width: 26px; height: 26px; }
+  #main .flag { right: auto; left: 10px; } /* send a suggestion */
   #main h1 { margin-top: 30px; }
   .pair { display: flex; gap: 10px; } .pair > * { flex: 1; }
   .row { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 12px; border-radius: 14px; background: var(--panel2); font-weight: 800; }
@@ -431,6 +432,7 @@
     <button data-action="book" id="bookBtn">Folklore Book</button>
     <a href="../">Back to Arcade</a>
     <button class="gear" data-action="settings" aria-label="Settings"></button><!-- last, so the menu's first focus is the main button -->
+    <button class="gear flag" data-arcade-suggest aria-label="Send a suggestion"></button><!-- the form is in arcade.js -->
   </section>
 
   <section class="screen" id="howto" hidden>
