@@ -70,6 +70,14 @@
   .tea.empty { border-style: dashed; background: none; opacity: .45; }
   .tea.sel { transform: translateY(-3px); box-shadow: 0 0 0 3px var(--gold); }
   .charmware.teaware > svg { color: #7af2a0; }
+  /* Upright phones: no room beside the teas and the floor text, so the charms get a full-width line of their own that swipes sideways. */
+  @media (orientation: portrait) {
+    #row2 { flex-wrap: wrap; row-gap: 4px; }
+    #where { margin-left: auto; }
+    #charms { order: 1; flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; touch-action: pan-x; }
+    #charms:empty { display: none; }
+    .charm { flex: none; }
+  }
   #stage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .scroll { overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; padding: 10px 12px 24px; text-align: center; align-items: center; }
