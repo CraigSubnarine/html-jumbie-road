@@ -353,9 +353,9 @@ function renderHud() {
 }
 
 const VIEWS = {
-  map: () => `<div class="view"><div class="maphead"><h2>${actOf(run).name}</h2>
+  map: () => `<div class="view"><div class="maphead"><h2>${actOf(run).name}</h2><details class="maphelp"><summary aria-label="How the map works">${ICON.info}</summary><div class="helpbox">
       <p>${run.pos == null ? `${actOf(run).start} ${actOf(run).road ? 'One road, straight up.' : 'Pick where to start, at the bottom.'}` : 'Pick your next step.'} <b>${roomName('boss')}</b> waits at the top.</p>
-      <div class="legend">${['fight', 'elite', 'event', 'rest', 'shop', 'chest'].filter(k => run.map.nodes.some(n => n.type === k)).map(k => `<span class="${k}">${ICON[k]}${roomName(k)}</span>`).join('')}</div></div>
+      <div class="legend">${['fight', 'elite', 'event', 'rest', 'shop', 'chest'].filter(k => run.map.nodes.some(n => n.type === k)).map(k => `<span class="${k}">${ICON[k]}${roomName(k)}</span>`).join('')}</div></div></details></div>
     <div id="mapScroll"><div id="mapInner"></div></div></div>`,
 
   fight: () => {
@@ -1111,6 +1111,7 @@ $('game').addEventListener('click', e => {
   if (app.state !== 'run') return;
   const b = e.target.closest('button');
   if (!b) {
+    if (!e.target.closest('summary')) $('stage').querySelector('.maphelp[open]')?.removeAttribute('open'); // a tap anywhere else closes the map key
     if (C && ui.tea != null) { ui.tea = null; render(); } // tapping away puts the tea down
     else if (C && e.target.closest('#field') && sel != null) { // tapping the open field plays a card that needs no target
       if (!needsTarget(C.hand[sel])) return playSelected(false);

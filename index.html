@@ -61,7 +61,7 @@
   #hud button { min-height: 42px; min-width: 44px; padding: 0 8px; display: flex; align-items: center; gap: 3px; }
   #hud button svg { width: 20px; height: 20px; }
   #charms { flex: 1; display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
-  .charm { min-height: 36px; width: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--panel2); border: 1.5px solid var(--line); color: var(--gold); }
+  .charm { flex: none; min-height: 36px; width: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--panel2); border: 1.5px solid var(--line); color: var(--gold); }
   .charm svg { width: 20px; height: 20px; }
   /* Bush teas: green rounded squares, so they don't read as charms. Dashed squares are room for more. */
   #teas { flex: none; display: flex; gap: 4px; }
@@ -76,7 +76,6 @@
     #where { margin-left: auto; }
     #charms { order: 1; flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; touch-action: pan-x; }
     #charms:empty { display: none; }
-    .charm { flex: none; }
   }
   #stage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -197,7 +196,14 @@
   @keyframes deal { from { transform: translate(-45vw, 20px) rotate(-25deg) scale(.5); opacity: 0; } }
 
   /* Map */
-  .maphead { padding: 4px 12px 0; text-align: center; }
+  /* The chapter name, with an (i) that opens how-to and the map key over the top of the map. */
+  .maphead { position: relative; z-index: 2; padding: 4px 12px 0; display: flex; justify-content: center; align-items: center; gap: 4px; }
+  .maphead h2 { margin: 0; }
+  .maphelp summary { list-style: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); cursor: pointer; border-radius: 50%; }
+  .maphelp summary::-webkit-details-marker { display: none; }
+  .maphelp summary svg { width: 24px; height: 24px; } .maphelp[open] summary { color: var(--gold); }
+  .maphelp summary:focus-visible { outline: 3px solid var(--gold); }
+  .helpbox { position: absolute; top: 100%; left: 12px; right: 12px; padding: 8px 12px; border-radius: 14px; background: rgb(22 18 60 / .94); box-shadow: 0 6px 18px #000b; text-align: center; }
   .maphead p { color: var(--muted); font-size: .88rem; margin: 0 0 4px; }
   .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; font-size: .74rem; color: var(--muted); }
   .legend span { display: flex; align-items: center; gap: 2px; } .legend svg { width: 14px; height: 14px; }
