@@ -379,6 +379,7 @@ const VIEWS = {
     return `<div class="view scroll">
       <h2>${!rw ? 'Old knowledge' : rw.kind === 'boss' ? `The ${ENEMIES[bossOf(run)].name} falls!` : 'Victory!'}</h2>
       ${rw ? `<p class="gain">${ICON.gold} ${rw.gold < 0 ? '' : '+'}${rw.gold} gold</p>${rw.lost ? `<p>The imps got away with ${rw.lost} of your gold.</p>` : ''}` : '<p>The roots whisper. Learn one of these:</p>'}
+      ${rw?.freed ? `<p>The Devil's ink runs out of his eyes. The ${ENEMIES[rw.freed].name} is free, and gives you this:</p>` : ''}
       ${charm ? `<p class="gain">${pic(charm.icon)} ${charm.name}: ${chips(charm.text)}</p>` : ''}
       ${rw?.tea ? teaReward(rw) : ''}
       ${rw ? '<p>Add a card to your deck:</p>' : ''}
@@ -710,6 +711,7 @@ function beginFight() {
   if (C.enemies.some(e => e.key === 'imp')) hint('imp', 'Imps snatch your gold and run off with it. Kill one before it leaves and you get the gold back.');
   if (C.clock) hint('devil', "The Devil's roots stand in front of him: cut them down before you can hit him. Each one that stands pays him Might. Hold on till turn 7, when J'ouvert comes.");
   else if (alive(C).some(e => guardsBoss(C, e))) hint('guards', `The ${C.enemies[0].name}'s ${alive(C).find(e => guardsBoss(C, e)).name}s stand in front of it: cut them down before you can hit it.`);
+  if (C.enemies.some(e => Object.values(CHARMS).some(c => c.spoilt === e.key))) hint('spoilt', 'The Devil has written this old mas into his Book. Beat it to free it, and it gives you its own charm.');
   if (C.enemies.some(e => ENEMIES[e.key].rises)) hint('rises', 'Graveyard duppies get up once more, unless they are Salted when they fall.');
   render();
   deal();

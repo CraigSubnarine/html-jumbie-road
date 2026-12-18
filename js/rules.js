@@ -61,7 +61,7 @@ function newRun(seed, { daily = false, hero = 'moko', mas = 0 } = {}) {
     stats: { fights: 0, elites: 0, bosses: 0, perfect: 0 }, rareBonus: 0, removeCost: TUNE.price.remove, nextFight: null,
     r: { cards: rng(seed + '/cards'), charms: rng(seed + '/charms') },
     bags: { common: bag(pool('common', hero)), uncommon: bag(pool('uncommon', hero)), rare: bag(pool('rare', hero)),
-      charms: bag(Object.keys(CHARMS).filter(k => k !== H.charm && mine(CHARMS[k], hero) && !CHARMS[k].gift)) },
+      charms: bag(Object.keys(CHARMS).filter(k => k !== H.charm && mine(CHARMS[k], hero) && !CHARMS[k].gift && !CHARMS[k].spoilt)) },
   };
   run.hp = run.maxHp = Math.round(H.hp * (1 - masSum(run, 'hpCut')));
   for (const m of masOn(run)) if (m.curse) run.deck.push({ id: m.curse, up: false });
@@ -69,13 +69,15 @@ function newRun(seed, { daily = false, hero = 'moko', mas = 0 } = {}) {
   return run;
 }
 // Each chapter is a fresh map with its own encounter and event bags, and one boss from its pool. Later nights are
-// harder (enemy scale).
+// harder (enemy scale), and the Spoilt Mas walk every road but Chapter 4's.
 function startAct(run) {
   const s = actSeed(run), A = actOf(run), act = run.act ?? 1;
   Object.assign(run.r, { map: rng(s + '/map'), enc: rng(s + '/enc'), events: rng(s + '/events'), misc: rng(s + '/misc') });
   const events = Object.keys(EVENTS).filter(k => EVENTS[k].npc !== (run.hero ?? 'moko') && (EVENTS[k].acts ?? [1]).includes(act));
-  Object.assign(run.bags, { early: bag(A.early.map(String)), normal: bag(A.normal.map(String)), elite: bag(A.elites.map(String)), events: bag(events) });
-  if (act === 2 && !hasCharm(run, 'comb')) run.bags.elite.left = ['fairMaid', ...A.elites.map(String).filter(k => k !== 'fairMaid')]; // her comb (a gift) is always in reach
+  const more = (list, extra) => [...new Set([...list, ...(run.night > 1 && !A.road ? extra : [])].map(String))];
+  const elites = more(A.elites, SPOILT_MAS.elites);
+  Object.assign(run.bags, { early: bag(A.early.map(String)), normal: bag(more(A.normal, SPOILT_MAS.normal)), elite: bag(elites), events: bag(events) });
+  if (act === 2 && !hasCharm(run, 'comb')) run.bags.elite.left = ['fairMaid', ...shuffle(run.r.enc, elites.filter(k => k !== 'fairMaid'))]; // her comb (a gift) is always in reach
   run.boss = pick(rng(s + '/boss'), A.bosses);
   run.map = A.road ? roadMap(A.road) : genMap(run.r.map, A.floors);
   Object.assign(run, { pos: null, floor: 0, fightsTonight: 0, lastEnc: null, fight: null, reward: null, shop: null, event: null, weakRoots: false });
@@ -209,6 +211,7 @@ function startFight(run) {
     if (hasCharm(run, 'beads')) addStatus(C, e, 'salted', 1);
     if (hasCharm(run, 'bullHorn')) e.st.shaken += 1;
     if (hasCharm(run, 'flambeau')) e.st.burn += 3;
+    if (hasCharm(run, 'powderTin')) e.st.shaken += 2;
     for (const [k, n] of Object.entries(run.nextFight ?? {})) e.st[k] += n;
     const gives = ENEMIES[e.key].gives;
     for (let n = 0; n < (gives?.[1] ?? 0); n++) C.draw.splice(ri(r, 0, C.draw.length), 0, { uid: 900 + 10 * e.i + n, id: gives[0], up: false });
@@ -369,6 +372,7 @@ function startTurn(C) {
   if (P.powers.blessing) P.guard += P.powers.blessing;
   if (P.powers.drum) addStatus(C, P, 'boast', P.powers.drum);
   P.st.ready = hasCharm(C.run, 'bois') ? 2 : 0; // Ready lasts one jumbie turn, like Guard
+  if (hasCharm(C.run, 'devilFire')) for (const e of alive(C)) addStatus(C, e, 'burn', 1);
   if (heroOf(C.run).chant && C.turn > 1) addStatus(C, P, 'chant', 1 + (P.powers.lavway ?? 0)); // the chantwell sings louder each turn
   C.cracks = 0;
   C.paid = false;
@@ -599,11 +603,13 @@ function fightWon(C) {
   if (hasCharm(run, 'leafGift')) run.hp = Math.min(run.maxHp, run.hp + 4);
   const g = TUNE.gold[kind], gold = Math.round((ri(run.r.misc, g[0], g[1]) + C.loot) * (hasCharm(run, 'mauby') ? 1.25 : 1) * (1 - masSum(run, 'goldCut'))) - C.lost;
   run.gold = Math.max(0, run.gold + gold);
-  const charm = kind === 'elite' ? drawCharm(run) : null;
+  // A Spoilt Mas you beat is free, and gives you its own charm (a random one if you have it already).
+  const freed = kind === 'elite' ? Object.keys(CHARMS).find(k => C.enemies.some(e => e.key === CHARMS[k].spoilt) && !hasCharm(run, k)) : null;
+  const charm = freed ?? (kind === 'elite' ? drawCharm(run) : null);
   if (charm) gainCharm(run, charm);
   run.fight = null;
   const tea = rand(C.r) < TUNE.tea.drop ? pick(C.r, TEA_KEYS) : null; // the fight's own dice, so the rest of the run rolls as before
-  run.reward = { kind, gold, lost: C.lost, charm, cards: cardOffer(run, kind), tea, teaGot: !!tea && gainTea(run, tea) };
+  run.reward = { kind, gold, lost: C.lost, charm, freed: freed && CHARMS[freed].spoilt, cards: cardOffer(run, kind), tea, teaGot: !!tea && gainTea(run, tea) };
   if (C.enemies.some(e => e.key === 'fairMaid') && !hasCharm(run, 'comb')) run.event = 'goldComb'; // her comb: a gift, or gold
   return run.reward;
 }

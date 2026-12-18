@@ -45,7 +45,69 @@ const IMP = `
     ${eyes(45, 51, 55, 51, '#ffd84a', 2.6)}
     <path d="M42 59 Q50 67 58 59 L55.5 60.5 L53.5 64 L50 61.5 L46.5 64 L44.5 60.5 Z" fill="#fff6e0" stroke="${LINE}" stroke-width="1.4" stroke-linejoin="round"/>`;
 
+// A sailor mas player in white bell-bottoms and a navy collar, with the Devil's red eyes and his ink spilt on the
+// whites (the Spoilt Mas). The Fancy Sailor adds his tall headpiece and powder tin; the Bad Behaviour Sailor is smaller.
+const SAILOR_INK = '#3a1a4a', WHITE = '#f2f2fa';
+const SAILOR = `
+    <g ${O}><path d="M39 80 L34 111 L46 111 L49 86 Z M51 86 L54 111 L66 111 L61 80 Z" fill="${WHITE}"/>
+      <path d="M33 110 L47 110 L47 115 L32 115 Z M53 110 L67 110 L68 115 L53 115 Z" fill="#1c1228"/>
+      <path d="M36 50 Q50 45 64 50 L65 84 L35 84 Z" fill="${WHITE}"/>
+      <path d="M38 49 L50 64 L62 49 L58 47 L50 57 L42 47 Z" fill="#1e3a8a"/></g>
+    <path d="M40.5 49.5 L50 61 L59.5 49.5" stroke="${WHITE}" stroke-width="1.2" fill="none"/>
+    <path d="M47 63 L50 60 L53 63 L51 70 L49 70 Z" fill="#d8343a" ${O} stroke-width="1.2"/>
+    <rect x="35" y="79" width="30" height="5" rx="1.5" fill="#1e3a8a" ${O} stroke-width="1.4"/>
+    <g fill="${SAILOR_INK}" opacity=".85"><path d="M35 106 Q38 100 42 104 Q44 99 46 105 L46 111 L34 111 Z"/><path d="M54 104 Q57 99 60 103 Q63 98 66 106 L66 111 L54 111 Z"/>
+      <path d="M58 70 Q62 66 64 72 L65 78 Q60 80 58 76 Z"/></g>
+    <circle cx="50" cy="38" r="8.5" fill="${SKIN}" ${O}/>
+    ${eyes(46.5, 37.5, 53.5, 37.5, '#ff3a3a', 1.9)}
+    <path d="M46 43 Q50 41 54 43" stroke="${LINE}" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
+
 const ART = {
+  // The Fancy Sailor: a tall fancy headpiece over his cap, one arm up in the dance, the other shaking a powder tin.
+  fancySailor: svg(`
+    <g fill="#fff" opacity=".8"><circle cx="10" cy="52" r="6"/><circle cx="5" cy="44" r="4"/><circle cx="15" cy="44" r="3.5"/><circle cx="7" cy="60" r="3"/></g>
+    ${limb('M38 54 L26 64', WHITE, 5)}<rect x="15" y="57" width="9" height="11" rx="2" fill="#d8c8a8" ${O} stroke-width="1.6"/>
+    <rect x="15" y="60.5" width="9" height="3.5" fill="#d8343a"/><circle cx="25" cy="65" r="3" fill="${SKIN}" ${O}/>
+    ${limb('M62 54 L74 44 L77 33', WHITE, 5)}<circle cx="77" cy="31" r="3" fill="${SKIN}" ${O}/>
+    ${SAILOR}
+    <g ${O}><path d="M35 30 L29 4 Q50 -4 71 4 L65 30 Z" fill="#e8f0ff"/>
+      <path d="M38 28 L34 9 Q50 3 66 9 L62 28 Z" fill="#38b6ff"/>
+      <ellipse cx="50" cy="31" rx="17" ry="4" fill="${WHITE}"/></g>
+    <path d="M30 5 Q50 -3 70 5 M36 28 L33 12 M64 28 L67 12" stroke="#ffd23a" stroke-width="2" fill="none"/>
+    <path d="M50 11 L50 25 M44 15 L56 15 M44 22 Q50 28 56 22" stroke="#ffd23a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <circle cx="50" cy="10" r="2" fill="#ffd23a"/>`),
+  // The Bad Behaviour Sailor: a smaller sailor in a plain white cap, throwing powder.
+  badSailor: svg(`<g transform="translate(11 26) scale(.78)">
+    <g fill="#fff" opacity=".8"><circle cx="13" cy="50" r="5"/><circle cx="7" cy="44" r="3.5"/><circle cx="17" cy="42" r="3"/></g>
+    ${limb('M38 54 L24 50', WHITE, 5)}<circle cx="22" cy="49" r="3" fill="${SKIN}" ${O}/>
+    ${limb('M62 54 L70 70', WHITE, 5)}<circle cx="70" cy="72" r="3" fill="${SKIN}" ${O}/>
+    ${SAILOR}
+    <g ${O}><path d="M39 32 Q40 22 50 21 Q60 22 61 32 Z" fill="${WHITE}"/><ellipse cx="50" cy="32" rx="14" ry="3.2" fill="${WHITE}"/></g>
+    <path d="M41 29 L59 29" stroke="#1e3a8a" stroke-width="1.6"/></g>`),
+  // The Blue Devil of Paramin: painted blue, horns, a tail and a pitchfork, breathing fire.
+  blueDevil: svg(`
+    ${limb('M60 92 Q84 100 88 84 Q90 74 82 74', '#2a4aa8', 3)}<path d="M78 70 L88 70 L83 78 Z" fill="#2a4aa8" ${O}/>
+    ${limb('M44 92 L41 110 M56 92 L59 110', '#3a6ad8', 6)}
+    <g fill="${LINE}"><path d="M35 110 L46 110 L45 114 L36 114 Z M54 110 L65 110 L64 114 L55 114 Z"/></g>
+    ${limb('M80 14 L80 112', '#4a3020', 2.6)}
+    <path d="M72 22 L72 10 M80 20 L80 5 M88 22 L88 10 M72 22 Q80 27 88 22" stroke="${LINE}" stroke-width="4.6" fill="none" stroke-linecap="round"/>
+    <path d="M72 22 L72 10 M80 20 L80 5 M88 22 L88 10 M72 22 Q80 27 88 22" stroke="#d8d8e0" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <g ${O}><path d="M36 54 Q50 48 64 54 L62 84 L38 84 Z" fill="#3a6ad8"/><path d="M37 82 L63 82 L64 96 L36 96 Z" fill="#c8302a"/></g>
+    <path d="M44 62 Q50 66 56 62 M45 72 Q50 75 55 72" stroke="#2a4aa8" stroke-width="2" fill="none"/>
+    ${limb('M62 60 L78 68', '#3a6ad8', 5)}<circle cx="79" cy="68" r="3.4" fill="#3a6ad8" ${O}/>
+    ${limb('M38 60 L28 72', '#3a6ad8', 5)}<circle cx="27" cy="73" r="3.4" fill="#3a6ad8" ${O}/>
+    <g ${O}><path d="M42 30 Q30 22 32 8 Q38 20 47 26 Z M58 30 Q70 22 68 8 Q62 20 53 26 Z" fill="#f2e6c8"/>
+      <path d="M38 32 Q50 22 62 32 L60 45 Q50 54 40 45 Z" fill="#3a6ad8"/></g>
+    <path d="M42 35 L47 38 M58 35 L53 38" stroke="${LINE}" stroke-width="2.4" stroke-linecap="round"/>
+    ${eyes(45, 39, 55, 39, '#ff3a3a', 2.4)}
+    <ellipse cx="45" cy="47" rx="4" ry="3" fill="${LINE}"/>
+    <path class="glow" d="M42 47 Q30 38 14 44 Q22 46 20 50 Q30 50 26 56 Q36 52 42 49 Z" fill="#ff9a3a"/>
+    <path d="M40 47.5 Q30 44 22 47 Q30 49 38 49 Z" fill="#ffe066"/>`),
+  // A Little Blue Devil: an imp painted blue, with the Devil's red eyes and a little fork.
+  blueImp: svg(IMP.replace(/#d8343a/g, '#3a6ad8').replace(/#b02430/g, '#2a4aa8').replace('#8a1a24', '#1a2a6a').replace(/#ffd84a/g, '#ff3a3a') + `
+    ${limb('M74 22 L74 112', '#8a6a3a', 2.6)}${limb('M67 32 L67 23 M74 32 L74 18 M81 32 L81 23 M66 32 L82 32', '#c8c8d8', 2)}
+    ${limb('M61 76 L74 70', '#3a6ad8', 4)}<circle cx="74" cy="70" r="3" fill="#3a6ad8" ${O}/>
+    ${limb('M39 76 L30 86', '#3a6ad8', 4)}`),
   // The hero: a Moko Jumbie in full Carnival colour (warm reds, gold and green: never mistaken for a jumbie).
   hero: svg(`
     <g ${O}>${[['#ff4d6d', -62], ['#ffd23a', -38], ['#2fc26b', -14], ['#38b6ff', 10], ['#ffd23a', 34], ['#ff4d6d', 58]]

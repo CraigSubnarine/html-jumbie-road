@@ -494,6 +494,14 @@ async function desktop(browser) {
   for (let n = 0; n < 200; n++) { await idle(); if ((await view()) !== 'fight') break; await act(T, seenViews, { god: true }); }
   check('desktop: winning the fight offers a card', (await view()) === 'reward');
   await shot('desktop-04-reward.png');
+  // A Spoilt Mas: beat the Fancy Sailor and he is free, and gives you his Powder Tin.
+  await tap('[data-action=skip]');
+  await idle();
+  await page.evaluate(() => { jr.run.fight = { kind: 'elite', enemies: ['fancySailor'], n: 0 }; beginFight(); });
+  for (let n = 0; n < 300; n++) { await idle(); if (!['fight', 'talk'].includes(await view())) break; await act(T, seenViews, { god: true }); } // his scene, then the fight
+  const fr = await page.evaluate(() => ({ text: document.querySelector('.v-reward')?.textContent ?? '', has: jr.run.charms.includes('powderTin') }));
+  check('desktop: beat the Fancy Sailor and he is free, with his Powder Tin', fr.has && /Fancy Sailor is free/.test(fr.text) && /Powder Tin/.test(fr.text), fr.text.replace(/\s+/g, ' ').slice(0, 140));
+  await shot('desktop-05-freed.png');
   check('desktop: no page errors', !errors.length, errors.slice(0, 3).join(' | '));
   await T.ctx.close();
 }

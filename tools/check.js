@@ -479,6 +479,32 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check('beat him and every coin he took comes back', U.over === 'win' && U.lost === 0);
 }
 
+// --- The Spoilt Mas: old mas the Devil has written into his Book ---
+{
+  const gifted = (keys, charms) => { const r = newRun('GF'); r.charms = charms; r.fight = { kind: 'fight', enemies: keys, n: 0 }; return startFight(r); };
+  const free = (keys, charms = []) => { const C = fightWith(keys); C.kind = 'elite'; C.run.charms = charms; for (const e of C.enemies) hurt(C, e, 9999); return fightWon(C); };
+  const s1 = free(['fancySailor']), s2 = free(['blueDevil']), s3 = free(['fancySailor'], ['powderTin']);
+  check('beat the Fancy Sailor and he is free: his Powder Tin', s1.charm === 'powderTin' && s1.freed === 'fancySailor', `${s1.charm} ${s1.freed}`);
+  check('beat the Blue Devil and he is free: his fire', s2.charm === 'devilFire' && s2.freed === 'blueDevil', `${s2.charm} ${s2.freed}`);
+  check('free one again and its charm is not given twice', s3.charm !== 'powderTin' && !s3.freed, `${s3.charm} ${s3.freed}`);
+  check('their charms are never in chests or shops', Object.keys(HEROES).every(h => !newRun('SPOILT', { hero: h }).bags.charms.all.some(k => CHARMS[k].spoilt)));
+  const P = gifted(['douen', 'douen'], ['powderTin']);
+  check('Powder Tin: every jumbie starts Shaken 2', P.enemies.every(e => e.st.shaken === 2));
+  const F = gifted(['bacoo'], ['devilFire']), bc = F.enemies[0];
+  const burn1 = bc.st.burn; F.p.hp = 999; enemyTurn(F);
+  check("Blue Devil's Fire: Burn 1 to every jumbie each turn", burn1 === 1 && bc.st.burn === 1 && bc.hp < bc.maxHp, `${burn1} ${bc.st.burn}`);
+  const B = fightWith(['blueDevil']), bd = B.enemies[0];
+  B.run.gold = 40; B.p.hp = 999;
+  enemyTurn(B);
+  check('Pay the Devil: he takes 15 gold as Guard', B.lost === 15 && bd.guard === 21, `${B.lost} ${bd.guard}`);
+  hurt(B, bd, 9999);
+  check('beat the Blue Devil and the gold comes back', B.over === 'win' && B.lost === 0);
+  const pools = (act, night) => { const r = newRun('SPOILTN'); Object.assign(r, { act, night }); startAct(r); return [...r.bags.elite.all, ...r.bags.normal.all].join(' '); };
+  check('night 1: the Fancy Sailor walks Chapter 1, the Blue Devil Chapter 2, neither Chapter 3', pools(1, 1).includes('fancySailor') && pools(2, 1).includes('blueDevil') && !/Sailor|blue/.test(pools(3, 1)));
+  check('later nights: both, big and small, walk Chapter 3 too', ['fancySailor', 'blueDevil', 'badSailor', 'blueImp'].every(k => pools(3, 2).includes(k)));
+  check("but not Chapter 4's road", !/Sailor|blue/.test(pools(4, 2)));
+}
+
 // --- The three gifts and Chapter 4: the silk cotton tree ---
 {
   const gifted = run => { for (const k of GIFTS) gainCharm(run, k); return run; };
@@ -521,7 +547,7 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   // Mama D'Glo's Comb: Chapter 2's first elite is the Fair Maid; beat her, then give the comb back or sell it.
   const r5 = newRun('COMB'); nextAct(r5);
   prepareFight(r5, 'elite'); const first = String(r5.fight.enemies); prepareFight(r5, 'elite');
-  check("Chapter 2's first elite is always the Fair Maid (then the Saapin)", first === 'fairMaid' && String(r5.fight.enemies) === 'saapin,cobra', `${first} / ${r5.fight.enemies}`);
+  check("Chapter 2's first elite is always the Fair Maid (then the Saapin or the Blue Devil)", first === 'fairMaid' && ['saapin,cobra', 'blueDevil'].includes(String(r5.fight.enemies)), `${first} / ${r5.fight.enemies}`);
   const M = fightWith(['fairMaid']); M.run.gold = 0;
   fightWon(M);
   check("beat the Fair Maid: her comb, to give back or sell", M.run.event === 'goldComb');

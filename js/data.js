@@ -213,6 +213,9 @@ const CHARMS = {
   leafGift: { name: "Papa Bois' Leaf", gift: true, icon: 'leafGift', text: 'After each fight: Heal 4. One of the three gifts', where: "calm the sick hog by Chapter 2's treasure" },
   comb:     { name: "Mama D'Glo's Comb", gift: true, icon: 'comb', text: 'Your deck is shuffled: Draw 1. One of the three gifts', where: 'beat the Fair Maid and give her comb back' },
   saraSalt: { name: "Sara's Salt", gift: true, icon: 'powder', text: 'Salted jumbies take 75% more damage, not 50%. One of the three gifts', where: "visit Sara's grave at a Chapter 3 rest stop" },
+  // The Spoilt Mas (`spoilt`: who gives it): beat one to free it and it gives you its charm. Never in a chest or a shop.
+  powderTin: { name: "Sailor's Powder Tin", spoilt: 'fancySailor', icon: 'powderTin', text: 'Fight start: Shaken 2 to ALL' },
+  devilFire: { name: "Blue Devil's Fire", spoilt: 'blueDevil', icon: 'fireBreath', text: 'Each turn: Burn 1 to ALL' },
 };
 
 // Bush teas and bottles: one use each, on your turn in a fight (tap it up top). You carry TUNE.tea.carry (1 more with
@@ -258,6 +261,20 @@ const ENEMIES = {
     moves: { chill: { name: 'Cold Touch', ops: [{ dmg: 8 }, { shaken: 1 }] }, drift: { name: 'Drift Away', ops: [{ guard: 8 }, { might: 1 }] } } },
   bacoo: { name: 'Bacoo', art: 'bacoo', hp: [42, 46], weights: { pelt: 0.6, bottle: 0.4 },
     moves: { pelt: { name: 'Pelt Stones', ops: [{ dmg: 4, hits: 3 }] }, bottle: { name: 'Back in the Bottle', ops: [{ guard: 10 }, { might: 2 }] } } },
+  // The Spoilt Mas: old mas characters the Devil has written into his Book, so tonight they play for him. Beat a big
+  // one and it's free, and gives you its charm (CHARMS `spoilt`). They walk every road on later nights (SPOILT_MAS).
+  fancySailor: { name: 'Fancy Sailor', art: 'fancySailor', hp: [94, 100], elite: true, first: 'powder', cycle: ['dance', 'barge', 'powder'], taunts: ['Ahoy! Powder for everybody!'],
+    note: 'Every time he powders you, his dance hits harder. Beat him to free him: he gives you his Powder Tin.',
+    moves: { powder: { name: 'Powder in Your Eyes', ops: [{ shaken: 2 }, { might: 1 }] }, dance: { name: 'The Sailor Dance', ops: [{ dmg: 3, hits: 4 }] },
+      barge: { name: 'Bad Behaviour', ops: [{ dmg: 14 }] } } },
+  badSailor: { name: 'Bad Behaviour Sailor', art: 'badSailor', hp: [26, 30], page: 'fancySailor', weights: { shove: 0.6, powder: 0.4 },
+    moves: { shove: { name: 'Shove', ops: [{ dmg: 8 }] }, powder: { name: 'Throw Powder', ops: [{ dmg: 3 }, { shaken: 1 }] } } },
+  blueDevil: { name: 'Blue Devil', art: 'blueDevil', hp: [92, 98], elite: true, first: 'pay', cycle: ['fire', 'fork', 'pay'], taunts: ['Pay the devil! PAY!'],
+    note: 'He keeps the gold you pay as Guard. Beat him to get it all back, and to free him: he gives you his fire.',
+    moves: { pay: { name: 'Pay the Devil!', ops: [{ ledger: 15 }, { guard: 6 }] }, fire: { name: 'Breathe Fire', ops: [{ dmg: 6 }, { burn: 4 }] },
+      fork: { name: 'Pitchfork', ops: [{ dmg: 14 }] } } },
+  blueImp: { name: 'Little Blue Devil', art: 'blueImp', hp: [22, 26], page: 'blueDevil', weights: { poke: 0.6, pay: 0.4 }, note: 'Beat it to get back the gold it took.',
+    moves: { poke: { name: 'Fork Poke', ops: [{ dmg: 6 }] }, pay: { name: 'Pay the Devil!', ops: [{ dmg: 3 }, { ledger: 8 }] } } },
   calf: { name: 'Rolling Calf', art: 'calf', hp: [48, 52], first: 'eyes', cycle: ['charge', 'charge', 'eyes'],
     moves: { charge: { name: 'Charge', ops: [{ dmg: 13 }] }, eyes: { name: 'Fiery Eyes', ops: [{ burn: 4 }, { guard: 8 }] } } },
   lagahoo: { name: 'Lagahoo', art: 'lagahoo', hp: [88, 94], elite: true, first: 'shift', cycle: ['lash', 'coffin', 'lash', 'shift'], taunts: ['Chain and coffin!'],
@@ -388,8 +405,8 @@ const ACTS = [
   { name: 'The Village Road', time: 'Dusk', start: 'Night falls.', floors: 12,
     dusk: ['The jumbies are bold on the roads tonight.', 'The jumbies are back, and angrier.'], // the act card: night 1, later nights
     early: [['douen', 'douen'], ['bird'], ['duppy']], // the first 3 fights
-    normal: [['bacoo'], ['calf'], ['douen', 'bird'], ['duppy', 'duppy'], ['douen', 'douen', 'douen'], ['bird', 'duppy']],
-    elites: [['lagahoo'], ['diablesse']],
+    normal: [['bacoo'], ['calf'], ['douen', 'bird'], ['duppy', 'duppy'], ['douen', 'douen', 'douen'], ['bird', 'duppy'], ['badSailor', 'badSailor'], ['badSailor', 'bird']],
+    elites: [['lagahoo'], ['diablesse'], ['fancySailor']],
     bosses: ['soucouyant', 'horse'],
     rest: { name: "Tantie's Porch", text: "The porch light is on and there's bush tea on the stove. Tantie says you can stay till you're ready." },
     shop: { name: 'The Parlour', text: 'Miss Ivy sells a little of everything from her front room. Tap something to buy it.' } },
@@ -397,8 +414,8 @@ const ACTS = [
     arrive: { title: 'Midnight', text: 'The church bell strikes twelve.' }, scene: 'midnight', // the screen and story before it
     dusk: ['The road climbs into the high woods, then down to the black river.', 'Midnight again, and the river is high.'],
     early: [['caller', 'caller'], ['hupia'], ['bolom', 'caller']],
-    normal: [['caller', 'caller', 'caller'], ['hupia', 'hupia'], ['bolom', 'hupia'], ['caller', 'hupia'], ['bolom', 'caller', 'caller'], ['duppy', 'caller'], ['bird', 'hupia'], ['calf', 'caller']],
-    elites: [['saapin', 'cobra'], ['fairMaid']],
+    normal: [['caller', 'caller', 'caller'], ['hupia', 'hupia'], ['bolom', 'hupia'], ['caller', 'hupia'], ['bolom', 'caller', 'caller'], ['duppy', 'caller'], ['bird', 'hupia'], ['calf', 'caller'], ['blueImp', 'blueImp'], ['blueImp', 'caller']],
+    elites: [['saapin', 'cobra'], ['fairMaid'], ['blueDevil']],
     bosses: ['massa', 'lusca'],
     rest: { name: "Cousin Dolly's Hut", text: "Tantie's cousin Dolly keeps a fishing hut on the riverbank. There's fish broth on the fire and a hammock free." },
     shop: { name: "Boysie's Pirogue", cheapTea: true, text: 'Boysie the river huckster sells from his boat, tied up at the bank. Bush tea cheap, cards dear. Tap something to buy it.' } },
@@ -418,6 +435,8 @@ const ACTS = [
     early: [], normal: [], elites: [['phantome', 'wolf']], bosses: ['devil'],
     rest: { name: 'The Band Gathers', full: true, text: "The Chantwell's band waits up the road with drums and flags, and Tantie has brought cocoa tea. Nobody goes to the tree alone." } },
 ];
+// Later nights: the Devil has spoilt more of the old mas, so they walk every chapter's road (not Chapter 4's), big and small.
+const SPOILT_MAS = { elites: [['fancySailor'], ['blueDevil']], normal: [['badSailor', 'badSailor', 'badSailor'], ['blueImp', 'blueImp'], ['badSailor', 'blueImp']] };
 
 // Folklore encounters (the ? on the map). Outcomes are ops for rules.js `eventOutcome`:
 // gold, hp (lose or heal), maxHp, charm, remove (pick a card to remove), upgrade (a random card), addCard, rareCard
@@ -593,6 +612,8 @@ const PEOPLE = {
   imp: { name: 'Imp' },
   dameLorraine: { name: 'Dame Lorraine' },
   pierrot: { name: 'Pierrot Grenade' },
+  fancySailor: { name: 'Fancy Sailor' },
+  blueDevil: { name: 'Blue Devil' },
   devil: { name: 'The Devil' },
   phantome: { name: 'Phantome' },
   sara: { name: 'Gang Gang Sara' },
@@ -720,6 +741,23 @@ const STORY = {
   ], robber: [
     ['fairMaid', 'Come closer, sweetness. Help me find my golden comb. The water warm tonight.'],
     ['robber', 'Madame, the Midnight Robber does not swim. He WADES, majestically!'],
+  ] },
+  // The Spoilt Mas: old mas the Devil has written into his Book.
+  fancySailor: { lines: [
+    ['fancySailor', 'Ahoy, stilt-man! Hold still, let me powder you nice for the Devil.'],
+    ['moko', 'Sailor, your eyes red like coals. Somebody write your name in that Book.'],
+    ['fancySailor', 'Tonight I sail for HIM. Come, dance with me, nuh!'],
+  ], robber: [
+    ['fancySailor', 'Ahoy, big-mouth! Hold still, let me powder you nice for the Devil.'],
+    ['robber', 'Sailor, you have powdered the wrong man. I shall knock your name clean out of that Book!'],
+  ] },
+  blueDevil: { lines: [
+    ['blueDevil', 'Pay the devil! Pay the devil, or I hug you up and you go home blue!'],
+    ['moko', 'Paramin devil? Every Carnival you play devil. Tonight you playing it for real.'],
+    ['blueDevil', 'He write my name, stilt-man. Now everything I take, I take for him. PAY!'],
+  ], robber: [
+    ['blueDevil', 'Pay the devil! Pay the devil, or I hug you up and you go home blue!'],
+    ['robber', 'Pay? PAY? The Midnight Robber does not PAY. The Midnight Robber gets PAID!'],
   ] },
   // Chapter 3 starts at two o'clock, straight after Chapter 2's boss.
   twoOclock: {
@@ -860,6 +898,14 @@ const STORY = {
 // The Jab Jab's side of each scene, where the Moko Jumbie would speak. Scenes play once per player, so these show
 // where a Jab Jab run meets a scene first.
 const JAB_LINES = {
+  fancySailor: [
+    ['fancySailor', 'Ahoy, sticky man! Hold still, let me powder you nice for the Devil.'],
+    ['jab', 'Powder on molasses? Sailor, you go make a real mess. Come, let me crack the devil out of you.'],
+  ],
+  blueDevil: [
+    ['blueDevil', 'Pay the devil! Pay the devil, or I hug you up and you go home blue!'],
+    ['jab', 'Brother, I is a devil too, and I never make a man pay the one in the tree.'],
+  ],
   soucouyant: [
     ['soucouyant', 'Ah smell sweet blood on the road tonight... and molasses!'],
     ['jab', 'Old lady, you out of your skin and I out of patience. Pay the devil!'],
@@ -938,6 +984,14 @@ const JAB_LINES = {
 for (const [k, lines] of Object.entries(JAB_LINES)) STORY[k].jab = lines;
 // The Stickfighter's side of each scene, the same way.
 const STICK_LINES = {
+  fancySailor: [
+    ['fancySailor', 'Ahoy, stick-woman! Hold still, let me powder you nice for the Devil.'],
+    ['stick', 'You is mas, sailor, not jumbie. Come in the ring and I go knock you back to yourself.'],
+  ],
+  blueDevil: [
+    ['blueDevil', 'Pay the devil! Pay the devil, or I hug you up and you go home blue!'],
+    ['stick', 'I come to win the drums back, not to pay. Put down the fork and fight me fair.'],
+  ],
   soucouyant: [
     ['soucouyant', 'Ah smell sweet blood on the road tonight... and somebody ready to spill it.'],
     ['stick', 'Come down out the sky, fireball. In the gayelle we fight on the ground.'],
@@ -1102,6 +1156,12 @@ const FOLKLORE = {
   pierrot: { name: 'Pierrot Grenade', art: 'pierrot', from: 'Trinidad and Tobago Carnival',
     lore: 'A jester in a costume of bright rags and strips of cloth who claims to be the most learned man alive. He spells words in his own wild way and turns each spelling into a comic speech that pokes fun at the powerful.',
     road: 'Correct him for gold if you dare, or laugh along and heal.' },
+  fancySailor: { name: 'Fancy Sailor', art: 'fancySailor', from: 'Trinidad and Tobago Carnival',
+    lore: 'Sailor mas copies, and pokes fun at, the sailors who came ashore from the ships in Port of Spain harbour. The Fancy Sailor wears a tall, elaborate headpiece and dances his own rolling sailor dance. Sailor bands are known for their bad behaviour: they shower the crowd with baby powder.',
+    road: 'Tonight the Devil has his name, so he plays for him. His powder leaves you Shaken and makes his dance hit harder. Beat him to free him, and he gives you his Powder Tin.' },
+  blueDevil: { name: 'Blue Devil', art: 'blueDevil', from: 'Paramin, Trinidad',
+    lore: 'In Paramin, a village high in the hills of the Northern Range, the Blue Devils come out at Carnival with their bodies painted blue, horns, tails and pitchforks. They breathe fire and lunge at the crowd, and unless you pay the devil a few coins, one may hug you and send you home blue.',
+    road: 'Tonight the Devil has his name, so he plays for him. He takes your gold as Guard and breathes fire. Beat him to get the gold back and free him, and he gives you his fire.' },
   papaBois: { name: 'Papa Bois', art: 'papaBois', from: 'Trinidad and Tobago',
     lore: 'The keeper of the forest: an old man with goat hooves and leaves in his beard, who blows a horn to warn the animals of hunters. Greet him politely, "Bonjour, vieux papa", and never stare at his hooves.',
     road: 'Greet him for max HP, or ask for his horn.' },

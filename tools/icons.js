@@ -29,6 +29,8 @@ const PICK = {
   leafGift: 'falling-leaf', comb: 'comb', powder: 'powder-bag',
   // Bush teas and bottles
   teapot: 'teapot-leaves', mug: 'coffee-mug', jar: 'mason-jar', pepper: 'chili-pepper', garlic: 'garlic', cooler: 'cooler',
+  // The Spoilt Mas
+  powderTin: 'dust-cloud', fireBreath: 'fire-breath',
 };
 
 const authors = new Set(), out = {};
