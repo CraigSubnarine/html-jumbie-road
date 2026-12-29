@@ -344,7 +344,6 @@
   #main { position: relative; }
   #main .gear { position: absolute; top: 10px; right: 10px; width: 48px; min-height: 48px; padding: 0; display: grid; place-items: center; }
   #main .gear svg { width: 26px; height: 26px; }
-  #main .flag { right: auto; left: 10px; } /* send a suggestion */
   #main h1 { margin-top: 30px; }
   .pair { display: flex; gap: 10px; } .pair > * { flex: 1; }
   .row { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 12px; border-radius: 14px; background: var(--panel2); font-weight: 800; }
@@ -376,6 +375,10 @@
     .who { display: none; } .card .ic { width: 24%; margin: 0; }
     .pic { width: 90px; height: 100px; }
   }
+  /* The suggestion flag (js/arcade.js): left of the deck button on the road, in the corner on menus. */
+  body:has(#game:not([hidden])):has(#ui[hidden]) { --flag-right: calc(max(0px, 50vw - 450px) + 116px); --flag-top: -4px; }
+  #deckBtn { margin-left: 52px; }
+  @media (orientation: landscape) and (max-height: 520px) { #row2 { right: 176px; } }
 </style>
 </head>
 <body>
@@ -434,7 +437,6 @@
     <button data-action="book" id="bookBtn">Folklore Book</button>
     <a href="../">Back to Arcade</a>
     <button class="gear" data-action="settings" aria-label="Settings"></button><!-- last, so the menu's first focus is the main button -->
-    <button class="gear flag" data-arcade-suggest aria-label="Send a suggestion"></button><!-- the form is in arcade.js -->
   </section>
 
   <section class="screen" id="howto" hidden>
