@@ -24,7 +24,7 @@ Play it: https://craigsubnarine.github.io/html-jumbie-road/
 ## Replay hooks
 
 - Seeded runs: the pause menu and the end screen show the run's seed, and **Play a seed** on the menu replays one (same map, bosses, fights and card offers for the same choices; typed seeds stay off the leaderboard so a known seed can't be practised for a high score). A new map, encounters and card offers every run, with fair randomness ("marble bags", rarity rolled first, a rare chance that creeps up).
-- Choices after every fight (pick 1 of 3 cards or skip), a shop, card removal, upgrades, charms and bush teas (when to drink or throw them, which to keep).
+- Choices after every fight (pick 1 of 3 cards or skip; tapping an offered card, or one in the shop, shows it beside its upgrade with its keywords, and nothing is added until you say so), a shop, card removal, upgrades, charms and bush teas (when to drink or throw them, which to keep).
 - Three chapters a night, each with a boss picked from two (shown on the map), so runs differ at the top too.
 - The true ending: find the three gifts and a fourth chapter opens, with the Devil at the end of it.
 - Higher Mas: 8 harder levels, each opened by winning at the one below.

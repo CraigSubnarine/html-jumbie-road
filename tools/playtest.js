@@ -67,14 +67,14 @@ async function act(T, seenViews, opts = {}) {
     if (f.end) return tap('#endTurn');
     await tap(`#hand [data-hand="${f.i}"]`);
     await tap(f.t != null ? `#u-${f.t}` : `#hand [data-hand="${f.i}"]`);
-  } else if (v === 'reward') await tap('[data-take]');
+  } else if (v === 'reward') await tap(await page.$('[data-action=lookTake]') ? '[data-action=lookTake]' : '[data-take]');
   else if (v === 'result') await tap('[data-action=resultOk]');
   else if (v === 'pick') { await tap('[data-pick]'); await tap('[data-action=pickOk]'); }
   else if (v === 'event') await tap('.opt:not([disabled])');
   else if (v === 'shop') {
     const i = await page.evaluate(() => jr.run.shop.cards.findIndex(w => !w.sold && w.price <= jr.run.gold));
-    await tap(i >= 0 && !seenViews.has('bought') ? `[data-buy="${i}"]` : '[data-action=leave]');
-    if (i >= 0) seenViews.add('bought');
+    if (await page.$('[data-action=lookTake]')) { await tap('[data-action=lookTake]'); seenViews.add('bought'); }
+    else await tap(i >= 0 && !seenViews.has('bought') ? `[data-buy="${i}"]` : '[data-action=leave]');
   } else if (v === 'rest') await tap('[data-action=rest]');
   else if (v === 'chest') await tap('[data-action=chestOk]');
   else if (v === 'midnight') await tap('[data-action=nextAct]');
@@ -498,8 +498,30 @@ async function desktop(browser) {
   for (let n = 0; n < 200; n++) { await idle(); if ((await view()) !== 'fight') break; await act(T, seenViews, { god: true }); }
   check('desktop: winning the fight offers a card', (await view()) === 'reward');
   await shot('desktop-04-reward.png');
+  // A card on offer: tapping it shows what it does and what it upgrades into; only "Add to deck" takes it.
+  const deckSize = () => page.evaluate(() => jr.run.deck.length), had = await deckSize();
+  await tap('[data-take]');
+  const look = await page.evaluate(() => ({ cards: document.querySelectorAll('.v-reward .look .card').length, up: !!document.querySelector('.look .card.up'), text: document.querySelector('.look')?.textContent ?? '' }));
+  check('desktop: tapping an offered card shows it beside its upgrade and adds nothing', look.cards === 2 && look.up && /Add to deck/.test(look.text) && (await deckSize()) === had, JSON.stringify(look));
+  await shot('desktop-04b-card.png');
+  await page.keyboard.press('Escape');
+  check('desktop: Esc goes back to the offered cards', (await view()) === 'reward' && !(await page.$('.look')) && (await deckSize()) === had);
+  await tap('[data-take]'); await tap('[data-action=lookBack]');
+  check('desktop: Back goes back to the offered cards', !(await page.$('.look')) && (await page.locator('[data-take]').count()) === 3);
+  await tap('[data-take]'); await tap('[data-action=lookTake]');
+  check('desktop: Add to deck adds the card', (await deckSize()) === had + 1 && (await view()) !== 'reward');
+  await page.evaluate(() => { jr.run.room = 'shop'; jr.run.shop = { cards: [{ id: jr.run.deck.at(-1).id, price: 50, sold: false }], charms: [], removed: false }; jr.run.gold = 10; render(); });
+  await tap('[data-buy="0"]');
+  check('desktop: a shop card you cannot afford still shows its details, with Buy off', await page.evaluate(() => document.querySelector('[data-action=lookTake]')?.disabled === true && !!document.querySelector('.look .card.up')));
+  await tap('[data-action=lookBack]');
+  await page.evaluate(() => { jr.run.gold = 60; render(); });
+  const inShop = await deckSize();
+  await tap('[data-buy="0"]');
+  const paid = await page.evaluate(() => jr.run.gold);
+  await tap('[data-action=lookTake]');
+  check('desktop: a shop card is bought only from its details', paid === 60 && (await deckSize()) === inShop + 1 && (await page.evaluate(() => jr.run.gold)) === 10);
+  await tap('[data-action=leave]');
   // A Spoilt Mas: beat the Fancy Sailor and he is free, and gives you his Powder Tin.
-  await tap('[data-action=skip]');
   await idle();
   await page.evaluate(() => { jr.run.fight = { kind: 'elite', enemies: ['fancySailor'], n: 0 }; beginFight(); });
   for (let n = 0; n < 300; n++) { await idle(); if (!['fight', 'talk'].includes(await view())) break; await act(T, seenViews, { god: true }); } // his scene, then the fight

@@ -110,7 +110,7 @@ let seen = 0;       // how much of C.log has been animated
 let busy = false;   // an animation or the jumbies' turn is playing: ignore game input
 let sel = null;     // the lifted card in your hand
 let aim = 0;        // the jumbie that Enter plays on (keyboard)
-const ui = { tea: null, info: null, newPages: [], result: null, pick: null, pickSel: null, kb: false, board: '', lastDaily: false, lossText: '' };
+const ui = { tea: null, info: null, newPages: [], result: null, pick: null, pickSel: null, kb: false, board: '', lastDaily: false, lossText: '', look: null };
 const T = ms => ms * (settings.fast ? 0.5 : 1) * (window.jrSpeed ?? 1); // jrSpeed: the playtest runs animations fast
 const wait = ms => new Promise(res => setTimeout(res, T(ms)));
 // Waits, then holds while the game is paused or a deck is open. False if this fight has ended or been left meanwhile.
@@ -268,7 +268,7 @@ function continueGame() {
 }
 function enterRun() {
   C = null;
-  Object.assign(ui, { info: null, result: null, pick: null, pickSel: null });
+  Object.assign(ui, { info: null, result: null, pick: null, pickSel: null, look: null });
   sel = null;
   busy = false;
   app.state = 'run';
@@ -313,6 +313,32 @@ function cardHtml(c, o = {}) {
     + `${d.hpCost ? `<span class="cost hp" title="Costs ${d.hpCost} HP">${d.hpCost}</span>` : d.cost != null ? `<span class="cost">${d.cost}</span>` : ''}<span class="gem"></span><span class="nm">${d.name}</span>`
     + `<span class="ic">${pic(d.icon)}</span><span class="tx"><span>${cardText(c, o.C).split('\n').map(chips).join('<br>')}</span></span></button>`;
 }
+// A card on offer (after a fight, from a folk tale or in the shop), tapped: what it does, what it upgrades into and
+// what its keywords mean. Nothing is added until you say so. ui.look = { id, buy: the shop slot, or null }.
+function lookHtml() {
+  const { id, buy } = ui.look, w = buy == null ? null : run.shop.cards[buy];
+  const now = { id, up: false }, up = canUpgrade(now) ? { id, up: true } : null, d = cardDef(now);
+  const both = [now, up].filter(Boolean);
+  const pay = both.some(c => cardDef(c).hpCost) ? '<span class="kw">Pay the Devil: costs HP instead of Beats. You can never pay your last HP.</span>' : '';
+  const have = run.deck.filter(c => c.id === id).length;
+  const big = (c, label) => `<figure>${cardHtml(c, { cls: 'big', attr: 'tabindex="-1"' })}<figcaption>${label}</figcaption></figure>`;
+  return `<div class="view scroll look"><h2>${d.name}</h2>
+    <p>${d.type[0].toUpperCase() + d.type.slice(1)} · ${CARDS[id].rarity}${have ? ` · ${have} in your deck` : ''}</p>
+    <div class="preview">${big(now, 'You get')}${up ? `<span class="arrow">&rarr;</span>${big(up, 'Upgraded')}` : ''}</div>
+    <p>${up ? 'Upgrade it later by practising at a rest stop.' : 'This card has no upgrade.'}</p>
+    <div class="lookKeys">${pay}${kwHtml(both.map(c => cardText(c)).join(' '))}</div>
+    <div class="stack">${w ? `<button class="primary" data-action="lookTake" ${run.gold < w.price ? 'disabled' : ''}>${run.gold < w.price ? 'Not enough gold' : 'Buy'} · ${w.price} gold</button>`
+    : '<button class="primary" data-action="lookTake">Add to deck</button>'}
+    <button data-action="lookBack">Back</button></div></div>`;
+}
+function lookAt(id, buy = null) { ui.look = { id, buy }; sfx.lift(); render(); }
+function takeLooked() {
+  const { id, buy: slot } = ui.look;
+  ui.look = null;
+  if (slot != null) buy('cards', slot); else takeReward(id);
+}
+const closeLook = () => { ui.look = null; sfx.click(); render(); };
+
 // Keywords show as chips that look like the badges on the fighters, so "Salted 2" on a card matches what the jumbie wears.
 const CHIP_ICON = { Guard: 'guard', Salted: 'salt', Shaken: 'debuff', Burn: 'fire', Tarred: 'tar', Might: 'buff', Rhythm: 'note', Beats: 'beats', Boast: 'shout', Whip: 'whip', Ready: 'ready', Chant: 'chant', Read: 'eye' };
 const chips = text => text.replace(/\b(Guard|Salted|Shaken|Burn|Tarred|Might|Rhythm|Fade|Beats|Boast|Whip|Ready|Chant|Read)\b( \+?\d+)?/g,
@@ -396,6 +422,7 @@ const VIEWS = {
   },
 
   reward: () => {
+    if (ui.look) return lookHtml();
     const rw = run.reward, ids = rw ? rw.cards : run.pickRare;
     const charm = rw?.charm && CHARMS[rw.charm];
     return `<div class="view scroll">
@@ -434,6 +461,7 @@ const VIEWS = {
   },
 
   shop: () => {
+    if (ui.look) return lookHtml();
     const s = run.shop;
     return `<div class="view scroll"><h2>${actOf(run).shop.name}</h2><p>${actOf(run).shop.text}</p>
       <div class="cards">${s.cards.map((w, i) => `<div class="ware ${w.sold ? 'sold' : ''}">${cardHtml({ id: w.id, up: false }, { attr: `data-buy="${i}" ${w.sold ? 'disabled' : ''}`, cls: 'big' })}
@@ -1165,11 +1193,13 @@ $('game').addEventListener('click', e => {
     return;
   }
   if (d.node) return goNode(Number(d.node));
-  if (d.take) return takeReward(d.take);
+  if (d.take) return lookAt(d.take);
+  if (a === 'lookTake') return takeLooked();
+  if (a === 'lookBack') return closeLook();
   if (d.swap != null) { if (swapTea(run, Number(d.swap))) { sfx.pan(4); toast(`<b>${TEAS[run.reward.tea].name}</b> is in your bag.`); teaHint(); render(); } return; }
   if (d.buytea != null) return buy('teas', Number(d.buytea));
   if (d.opt) return chooseOption(Number(d.opt));
-  if (d.buy) return buy('cards', Number(d.buy));
+  if (d.buy) return lookAt(run.shop.cards[d.buy].id, Number(d.buy));
   if (d.buycharm) return buy('charms', Number(d.buycharm));
   if (d.pick) { ui.pickSel = Number(d.pick); sfx.click(); return render(); }
   if (a === 'skip') { skipCards(run); ui.result = null; return render(); }
@@ -1283,6 +1313,7 @@ addEventListener('keydown', e => {
     else if (k === 'enter' || k === ' ') { e.preventDefault(); talking?.next(); }
     return;
   }
+  if (k === 'escape' && app.state === 'run' && ui.look) return closeLook();
   if (k === 'escape' || k === 'p') {
     if (app.state === 'run') { e.preventDefault(); return pauseGame(); }
     if (k === 'escape' && app.state === 'paused' && !$('pause').hidden) return resume();
