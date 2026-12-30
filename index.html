@@ -312,6 +312,16 @@
   .pg .pic { display: grid; place-items: center; width: 60px; height: 70px; margin: 0; filter: none; }
   .pg.locked { opacity: .55; } .pg.locked .pic { font: 2rem "Lilita One", sans-serif; color: var(--muted); }
   .pic.devil { filter: drop-shadow(0 0 10px #ff3a3a) saturate(1.6); }
+  .pg { position: relative; } .pg small { color: var(--muted); font-size: .72rem; } .pg.locked .pic svg { filter: brightness(0) opacity(.55); } .pg.locked { opacity: .8; }
+  .pic.thing svg { width: 52px; height: 52px; color: #ffe9a0; } .page .pic.thing { height: auto; } .page .pic.thing svg { width: 96px; height: 96px; }
+  .new { font: 800 .68rem "Nunito", sans-serif; font-style: normal; color: #2a1600; background: var(--gold); border-radius: 99px; padding: 2px 8px; } .pg .new { position: absolute; top: 5px; right: 5px; }
+  #bookBtn { display: flex; align-items: center; gap: 12px; padding: 8px 14px; text-align: left; border-color: var(--gold); } #bookBtn svg { flex: none; width: 46px; height: 46px; } #bookBtn span { flex: 1; font: 1.2rem/1.1 "Lilita One", sans-serif; color: var(--gold); } #bookBtn small { display: block; margin-top: 3px; font: 700 .84rem "Nunito", sans-serif; color: var(--text); }
+  .chapters { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; } .chapters button { position: relative; flex: 1 1 28%; min-height: 48px; padding: 5px 4px; font-size: .92rem; line-height: 1.15; } .chapters small { display: block; font-size: .74rem; color: var(--muted); } .chapters .on { background: var(--gold); color: #2a1600; } .chapters .on small { color: #5a3a00; } .dot { position: absolute; top: 5px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: #ff5a5a; border: 2px solid #fff; }
+  .page h4 { font: 1.15rem "Lilita One", sans-serif; color: var(--gold); margin: 14px 0 6px; } .page .catch { color: #ff9a9a !important; }
+  .foe { display: flex; gap: 10px; align-items: flex-start; padding: 10px; margin-bottom: 8px; border-radius: 14px; background: rgb(20 14 40 / .55); } .page .foe .pic { flex: none; width: 62px; height: 78px; margin: 0; display: grid; place-items: center; filter: none; } .foe .pic svg { max-width: 100%; max-height: 100%; } .foe small { display: block; color: #9ad0ff; font-weight: 700; } .foe ul { margin: 5px 0 0; padding-left: 16px; font-size: .9rem; line-height: 1.35; }
+  .page .look { display: flex; justify-content: center; flex-wrap: wrap; gap: 16px; margin: 12px 0; }
+  .turn { display: flex; gap: 8px; margin-top: 12px; } .turn button { flex: 1; min-height: 48px; } .turn button[aria-label] { flex: 0 0 56px; font-size: 1.7rem; line-height: 1; padding: 0; }
+  #tip .readon { pointer-events: auto; display: block; width: 100%; min-height: 40px; margin-top: 7px; padding: 4px 10px; font-size: .86rem; color: #2a1600; background: #ffe070; border-color: #d89a20; }
   /* Choose your mas. */
   #heroList { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin: 8px 0 12px; }
   .heroPick { display: flex; align-items: center; gap: 10px; padding: 10px; text-align: left; min-height: 0; }
@@ -433,8 +443,8 @@
     <button class="primary" data-action="continue" id="contBtn" hidden>Continue your run</button>
     <button class="primary" data-action="new" id="newBtn">New run</button>
     <div class="pair"><button data-action="daily" id="dailyBtn">Daily road</button><button data-action="seed">Play a seed</button></div>
-    <button data-action="board">Leaderboard</button>
     <button data-action="book" id="bookBtn">Folklore Book</button>
+    <button data-action="board">Leaderboard</button>
     <a href="../">Back to Arcade</a>
     <button class="gear" data-action="settings" aria-label="Settings"></button><!-- last, so the menu's first focus is the main button -->
   </section>
@@ -478,6 +488,7 @@
     <h2>PAUSED</h2>
     <button class="primary" data-action="resume">Resume</button>
     <button data-action="settings">Settings</button>
+    <button data-action="book">Folklore Book</button>
     <button data-action="howto">How to play</button>
     <button data-action="menu">Main menu</button>
     <p class="hint">Your run is saved at your last step on the map.</p>
@@ -501,7 +512,7 @@
   <section class="screen wide" id="book" hidden>
     <h2>FOLKLORE BOOK</h2>
     <div id="bookBody"></div>
-    <button class="primary" data-action="back">Back</button>
+    <button class="primary" data-action="back" id="bookBack">Back</button>
   </section>
 
   <section class="screen" id="board" hidden>
@@ -547,6 +558,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
 <script src="js/data.js"></script>
 <script src="js/rules.js"></script>
+<script src="js/lore.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/art.js"></script>
 <script src="js/arcade.js"></script>

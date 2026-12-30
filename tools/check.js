@@ -1,7 +1,7 @@
 // Node check for Jumbie Road's rules (no browser): loads data.js + rules.js like the page does (shared globals), tests
 // the rules, then plays a simple bot through many seeded runs to check the balance. Run: node tools/check.js [runs]
 const fs = require('fs'), path = require('path'), vm = require('vm');
-for (const f of ['data.js', 'rules.js', 'icons.js', 'art.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), { filename: f });
+for (const f of ['data.js', 'rules.js', 'lore.js', 'icons.js', 'art.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), { filename: f });
 
 let fails = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `  (${detail})` : ''}`); if (!ok) fails++; };
@@ -380,6 +380,8 @@ const hand = (C, ids) => { C.draw.push(...C.hand); C.hand = ids.map((id, uid) =>
   check('every story line has a speaker and fits the talk box (150 characters)', !badLine, badLine?.join(': '));
   const noPage = [...Object.keys(ENEMIES).filter(k => !ENEMIES[k].minion).map(k => ENEMIES[k].page ?? k), ...Object.keys(HEROES), ...Object.values(EVENTS).flatMap(e => e.pages ?? [])].filter(k => !FOLKLORE[k] || !PEOPLE[k] && HEROES[k]);
   check('every hero, jumbie and folk tale has a Folklore Book page (and every hero can talk)', !noPage.length, noPage.join(', '));
+  const mute = [...Object.keys(CHARMS).filter(k => !CHARM_LORE[k]), ...Object.keys(TEAS).filter(k => !TEA_LORE[k])], lost = [...Object.keys(CHARM_LORE).filter(k => !CHARMS[k]), ...Object.keys(TEA_LORE).filter(k => !TEAS[k])];
+  check('every charm and bush tea has its story in the Folklore Book', !mute.length && !lost.length, [...mute, ...lost].join(', '));
   check('every hero unlocks from a real scene', Object.values(HEROES).every(h => !h.unlock || [h.unlock].flat().every(k => STORY[k])));
   check('every boss in every chapter exists', ACTS.every(A => A.bosses.every(k => ENEMIES[k]?.boss) && [...A.early, ...A.normal, ...A.elites].flat().every(k => ENEMIES[k])));
   const arts = [...Object.values(ENEMIES).flatMap(d => [d.art, d.phase2?.art]), ...Object.values(EVENTS).map(e => e.art), ...Object.values(FOLKLORE).map(f => f.art), ...Object.values(HEROES).map(h => h.art)].filter(Boolean);

@@ -435,14 +435,35 @@ async function phone(browser) {
   await tap('#pauseBtn');
   await tap('#pause [data-action=menu]');
   const bk = await page.evaluate(() => document.getElementById('bookBtn').textContent);
-  const pages = await page.evaluate(() => Object.keys(FOLKLORE).length);
-  check('phone: the menu shows how much of the Folklore Book you found', bk.includes(`/${pages})`) && Number(bk.match(/\((\d+)/)[1]) >= 12, bk);
+  const pages = await page.evaluate(() => [FOLKLORE, CHARMS, TEAS, CARDS].reduce((n, o) => n + Object.keys(o).length, 0));
+  check('phone: the menu shows how much of the Folklore Book you found', bk.includes(`of ${pages} pages`) && Number(bk.match(/(\d+) of/)[1]) >= 25, bk);
   await tap('#bookBtn');
   await shot('phone-10-book.png');
   await tap('#book [data-page="douen"]'); // every run meets douens (the boss may be either one)
   const pg = await page.evaluate(() => document.querySelector('#book .page')?.textContent ?? '');
   check('phone: a Folklore Book page tells the story and credits the islands', /Douen/.test(pg) && /Trinidad/.test(pg) && /On the road/.test(pg), pg.slice(0, 80));
+  check('phone: a jumbie page also tells its fight: moves, HP and how many you beat', /In a fight/.test(pg) && /Scratch/.test(pg) && /HP/.test(pg) && /You beat \d+/.test(pg), pg.slice(-160));
   await shot('phone-11-page.png');
+  for (const [chapter, word] of [['folk', /On the road/], ['charms', /What it does/], ['teas', /In a fight/], ['cards', /Now/]]) {
+    await tap('#book [data-page=""]');
+    await tap(`#book [data-chapter=${chapter}]`);
+    const open = await page.evaluate(() => { const b = document.querySelector('#book .pg:not(.locked)'); const n = document.querySelectorAll('#book .pg:not(.locked)').length; b?.click(); return n; });
+    const text = await page.evaluate(() => document.querySelector('#book .page')?.textContent ?? '');
+    check(`phone: the ${chapter} chapter opens a page about something you found`, open > 0 && word.test(text) && !/undefined|NaN/.test(text), `${open} found: ${text.slice(0, 90)}`);
+    await shot(`phone-11-${chapter}.png`);
+  }
+  // Every page in the book draws, and none is wider than the phone.
+  const badPages = await page.evaluate(() => {
+    const was = JSON.stringify([ui.chapter, found]), had = [...book], bad = [];
+    for (const [c, ch] of Object.entries(CHAPTERS)) for (const k of ch.keys) {
+      if (ch.kind === 'lore') book.add(k); else found[ch.kind].push(k);
+      openBook(c, k);
+      if (!document.querySelector('#book .page') || /undefined|NaN|null/.test($('bookBody').textContent) || $('book').scrollWidth > $('book').clientWidth + 1) bad.push(`${c}:${k}`);
+    }
+    const [c, f] = JSON.parse(was); Object.assign(found, f); saveFound(); book.clear(); had.forEach(k => book.add(k)); openBook(c);
+    return bad;
+  });
+  check('phone: every page of the whole book draws and fits', !badPages.length, badPages.join(', '));
   await tap('#book [data-action=back]');
   check('phone: Back from the book returns to the menu', await visible(page, 'main'));
 

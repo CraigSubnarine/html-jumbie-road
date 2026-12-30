@@ -138,7 +138,12 @@ function showScreen(id, push = false) {
   $('game').hidden = !run || app.state === 'menu';
   ambience();
 }
-function back() { const to = nav.pop() ?? (app.state === 'paused' ? 'pause' : app.state === 'over' ? 'over' : 'main'); showScreen(to, false); nav.length = 0; }
+function back() {
+  if (ui.readFrom) { ui.readFrom = false; resume(); return fightTip(); }
+  const to = nav.pop() ?? (app.state === 'paused' ? 'pause' : app.state === 'over' ? 'over' : 'main'); showScreen(to, false); nav.length = 0;
+  if (to === 'main') updateMain();
+}
+const BOOK_ICON = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 12C19 7 11 6 5 8v29c6-2 14-1 19 4 5-5 13-6 19-4V8c-6-2-14-1-19 4Z" fill="#fff3e0" stroke="#2a1020" stroke-width="3" stroke-linejoin="round"/><path d="M24 12v29M11 16c3 0 6 1 8 2M11 23c3 0 6 1 8 2M37 16c-3 0-6 1-8 2M37 23c-3 0-6 1-8 2" fill="none" stroke="#a0500a" stroke-width="2.6" stroke-linecap="round"/></svg>';
 function updateMain() {
   const saved = savedRun();
   $('sky').className = '';
@@ -147,7 +152,8 @@ function updateMain() {
   $('newBtn').textContent = 'New run';
   $('seedGo').textContent = 'Play this seed';
   $('mainBest').textContent = best ? `Best score: ${best.toLocaleString()}` : '';
-  $('bookBtn').textContent = `Folklore Book (${book.size}/${Object.keys(FOLKLORE).length})`;
+  const pages = bookCount();
+  $('bookBtn').innerHTML = `${BOOK_ICON}<span>Folklore Book<small>${pages.got} of ${pages.all} pages found</small></span>${pages.fresh ? `<i class="new">${pages.fresh} new</i>` : ''}`;
   $('dailyBtn').textContent = 'Daily road'; // tapping it continues today's saved daily run
 }
 function toMenu() {
@@ -350,6 +356,7 @@ function render() {
   if (!C && run.fight) return beginFight();
   const v = view();
   renderHud();
+  noteItems();
   $('stage').className = 'v-' + v;
   $('sky').className = `act${run.act ?? 1}`;
   $('stage').innerHTML = VIEWS[v](); // built from game data only (never player input)
@@ -576,7 +583,8 @@ function unitTip(u) {
       : (fxHas(run, 'blind') ? "<br>Your Douen's Hat hides what it will do." : `<br>Next: <b>${moveOf(u).name}</b> · ${chips(next)}`) + `${u.held?.length ? `<br>Holding: <b>${u.held.map(c => CARDS[c.id].name).join(', ')}</b>` : ''}`
         + (u.stolen ? `<br>Holding <b>${u.stolen} of your gold</b>.` : '')
         + (ENEMIES[u.key].tear && C.written.length ? `<br>In the Book: <b>${C.written.map(id => CARDS[id].name).join(', ')}</b>. ${Math.max(0, ENEMIES[u.key].tear - C.pageDmg)} more damage this turn tears a page out.` : ''))
-    + kwHtml(`${has} ${next}`);
+    + kwHtml(`${has} ${next}`)
+    + (p ? '' : `<button class="readon" data-read="jumbies:${pageOf(u.key)}">Read its page</button>`);
 }
 function teaTip(k, now) {
   const t = TEAS[k], how = !now ? 'Use it in a fight, on your turn.' : teaAims(k) && targets(C).length > 1 ? 'Tap a jumbie to throw it at.' : `Tap it again to ${t.use} it.`;
@@ -755,7 +763,8 @@ function beginFight() {
   ui.info = null;
   ui.tea = null;
   aim = targets(C)[0].i;
-  for (const e of C.enemies) meet(ENEMIES[e.key].page ?? e.key);
+  for (const e of C.enemies) meet(pageOf(e.key));
+  noteFoes(C, false);
   const lead = C.kind !== 'fight' && C.enemies[0].key, scene = lead && STORY[lead] && !told.has(lead);
   if (scene) C.log = C.log.filter(l => l.t !== 'taunt'); // the scene says it instead
   else hint('drag', 'Drag a card onto a jumbie to play it. Tap a card to read it first.');
@@ -854,6 +863,7 @@ async function endPlayerTurn() {
   busy = false;
 }
 async function fightOver(myC) {
+  noteFoes(myC, true);
   busy = true;
   if (!(await beat(myC.over === 'win' ? 750 : 1100, myC))) return;
   $('fx').replaceChildren(); // no damage numbers drifting over the next screen
@@ -1033,12 +1043,42 @@ function actCard() {
   d.addEventListener('animationend', () => d.remove());
   $('fx').append(d);
 }
-// A Folklore Book page unlocks the first time you meet its jumbie, character or place.
+// The Folklore Book: a chapter each for the jumbies, the people and places, and the things you carry. A page opens the
+// first time you meet or own its subject. `book` holds the FOLKLORE pages found; `found` the rest: charms, teas and cards
+// you've had, the jumbies met by kind, how many of each you've beaten, and which pages you've read.
+const found = { charms: [], teas: [], cards: [], kinds: [], beaten: {}, read: [...book].map(k => 'lore:' + k), ...store.get('jr-found', {}) };
+const saveFound = () => store.set('jr-found', found);
+const pageOf = k => ENEMIES[k].page ?? k; // the page a jumbie is on
+const JUMBIES = Object.keys(FOLKLORE).filter(p => Object.keys(ENEMIES).some(k => pageOf(k) === p));
+const CHAPTERS = {
+  jumbies: { name: 'Jumbies', kind: 'lore', keys: JUMBIES, has: k => book.has(k), item: k => FOLKLORE[k] },
+  folk: { name: 'People', kind: 'lore', keys: Object.keys(FOLKLORE).filter(k => !JUMBIES.includes(k)), has: k => book.has(k), item: k => FOLKLORE[k] },
+  charms: { name: 'Charms', kind: 'charms', keys: Object.keys(CHARMS), has: k => found.charms.includes(k), item: k => CHARMS[k] },
+  teas: { name: 'Teas', kind: 'teas', keys: Object.keys(TEAS), has: k => found.teas.includes(k), item: k => TEAS[k] },
+  cards: { name: 'Cards', kind: 'cards', keys: Object.keys(CARDS), has: k => found.cards.includes(k), item: k => CARDS[k] },
+};
+const pagesFound = c => CHAPTERS[c].keys.filter(CHAPTERS[c].has), isNew = (c, k) => !found.read.includes(`${CHAPTERS[c].kind}:${k}`);
+const bookCount = () => { const cs = Object.keys(CHAPTERS), got = cs.map(pagesFound); return { got: got.flat().length, all: cs.reduce((n, c) => n + CHAPTERS[c].keys.length, 0), fresh: cs.reduce((n, c, i) => n + got[i].filter(k => isNew(c, k)).length, 0) }; };
+
 function meet(key) {
   if (!FOLKLORE[key] || book.has(key)) return;
   book.add(key);
   store.set('jr-book', [...book]);
   ui.newPages.push(FOLKLORE[key].name);
+}
+// What you carry goes in the book as you get it (called whenever the run is drawn).
+function noteItems() {
+  let more = false;
+  for (const [list, keys] of [['charms', run.charms], ['teas', C ? C.teas : run.teas ?? []], ['cards', run.deck.map(c => c.id)]])
+    for (const k of keys) if (!found[list].includes(k)) { found[list].push(k); more = true; }
+  if (more) saveFound();
+}
+function noteFoes(myC, over) {
+  for (const e of myC.enemies) {
+    if (!found.kinds.includes(e.key)) found.kinds.push(e.key);
+    if (over && e.dead && !e.fled) found.beaten[e.key] = (found.beaten[e.key] ?? 0) + 1;
+  }
+  saveFound();
 }
 function newPages() {
   const say = [ui.unlocked && `New hero: <b>${ui.unlocked}</b>! Choose him on your next New run.`, ui.newPages.length && `New in the Folklore Book: <b>${ui.newPages.join(', ')}</b>`];
@@ -1046,16 +1086,65 @@ function newPages() {
   ui.newPages = [];
   ui.unlocked = null;
 }
-function openBook(key = '') {
-  const f = book.has(key) && FOLKLORE[key], keys = Object.keys(FOLKLORE);
-  $('bookBody').innerHTML = f
-    ? `<div class="page"><div class="pic ${f.cls ?? ''}">${ART[f.art]}</div><h3>${f.name}</h3><p class="from">${f.from}</p><p>${f.lore}</p>`
-      + `<p class="road"><b>On the road:</b> ${f.road}</p></div><button data-page="">All pages</button>`
-    : talkHtml('anansi', `Every story in the world belong to Anansi. You find ${book.size} of ${keys.length} so far. Walk the road and find the rest.`)
-      + `<div class="pages">${keys.map(k => (book.has(k) ? `<button class="pg" data-page="${k}"><span class="pic ${FOLKLORE[k].cls ?? ''}">${ART[FOLKLORE[k].art]}</span>${FOLKLORE[k].name}</button>`
-        : '<button class="pg locked" disabled><span class="pic">?</span>Not found yet</button>')).join('')}</div>`;
+// Where a jumbie you haven't met walks (Chapter 4 stays a surprise).
+function whereIs(page) {
+  const at = ACTS.slice(0, 3).findIndex(A => [...A.early, ...A.normal, ...A.elites, A.bosses].flat().some(k => pageOf(k) === page));
+  return at < 0 ? 'Somewhere on the road' : `Chapter ${at + 1}`;
+}
+// A move in a few words, as the book tells it: on the first night, before anything makes it stronger.
+function moveWords(mv) {
+  return mv.ops.flatMap(o => [
+    o.dmg != null && `Hits for ${o.dmg}${o.hits > 1 ? ` ×${o.hits}` : ''}`, o.guard && `Guard ${o.guard}`, o.might && `Might +${o.might}`, o.heal && `Heals itself ${o.heal}`,
+    o.mend && `Heals the boss ${o.mend}`, o.burnBoss && `The boss gets Burn ${o.burnBoss}`, ...['salted', 'shaken', 'burn'].map(k => o[k] && `${STATUS_NAME[k]} ${o[k]} on you`),
+    o.addCard && `Adds ${o.addCard[1]} ${CARDS[o.addCard[0]].name} to your deck`, o.grab && `Grabs ${o.grab} of your cards`, o.pull && `Pulls ${o.pull} of your cards away`,
+    o.capsize && `If it gets through, you draw ${o.capsize} fewer`, o.steal && `Snatches up to ${o.steal} gold`, o.ledger && `Turns up to ${o.ledger} of your gold into Guard`,
+    o.jinx && `Bad Luck on ${o.jinx} card${o.jinx > 1 ? 's' : ''}`, o.write && 'Writes one of your cards in the Book', o.flee && 'Runs off', o.shield && `Guard ${o.shield} to the others`,
+    o.debt && `The boss gets Might +${o.debt}`, o.regrow && 'Cut roots grow back']).filter(Boolean).join(', ');
+}
+// The fighting side of a jumbie's page: each kind you've met, how many you've beaten and what it can do.
+function foeNotes(page) {
+  return Object.keys(ENEMIES).filter(k => pageOf(k) === page && (k === page || found.kinds.includes(k))).map(k => {
+    const e = ENEMIES[k], n = found.beaten[k] ?? 0, moves = [...Object.values(e.moves), ...Object.values(e.phase2?.moves ?? {})], uniq = moves.filter((m, i) => moves.findIndex(x => x.name === m.name) === i);
+    return `<div class="foe"><div class="pic">${ART[e.art]}</div><div><b>${e.name}</b><small>${e.boss ? 'Boss' : e.elite ? 'Strong jumbie' : e.minion ? 'Minion' : 'Jumbie'} · ${e.hp[0] === e.hp[1] ? e.hp[0] : e.hp.join('-')} HP · ${n ? `You beat ${n}` : 'Not beaten yet'}</small>`
+      + `<ul>${uniq.map(m => `<li><b>${m.name}:</b> ${chips(moveWords(m))}</li>`).join('')}</ul></div></div>`;
+  }).join('');
+}
+// One page, by chapter.
+function pageHtml(c, k) {
+  const f = CHAPTERS[c].item(k);
+  if (CHAPTERS[c].kind === 'lore') return `<div class="pic ${f.cls ?? ''}">${ART[f.art]}</div><h3>${f.name}</h3><p class="from">${f.from}</p><p>${f.lore}</p><p class="road"><b>On the road:</b> ${f.road}</p>${c === 'jumbies' ? `<h4>In a fight</h4>${foeNotes(k)}` : ''}`;
+  if (c === 'cards') return `<h3>${f.name}</h3><p class="from">${f.hero ? `${HEROES[f.hero].name} · ` : ''}${f.rarity[0].toUpperCase() + f.rarity.slice(1)}</p><div class="look"><figure>${cardHtml({ id: k, up: false }, { cls: 'big', attr: 'tabindex="-1"' })}<figcaption>Now</figcaption></figure>${f.up ? `<figure>${cardHtml({ id: k, up: true }, { cls: 'big', attr: 'tabindex="-1"' })}<figcaption>Upgraded</figcaption></figure>` : ''}</div><div class="lookKeys">${kwHtml([false, true].map(up => cardText({ id: k, up: up && !!f.up })).join(' '))}</div>`;
+  const what = c === 'teas' ? 'Bush tea or bottle · one use' : [f.hero && `${HEROES[f.hero].name}'s own`, f.gift ? 'One of the three gifts' : f.spoilt ? `From the ${ENEMIES[f.spoilt].name}` : f.bargain ? "Devil's bargain" : 'Charm'].filter(Boolean).join(' · ');
+  const pairs = c === 'charms' ? CHARM_PAIRS.filter(p => p.of.includes(k)).map(p => { const o = p.of.find(x => x !== k); return `<p class="road"><b>Pairs with ${found.charms.includes(o) ? CHARMS[o].name : 'a charm you have not found yet'}:</b> ${p.name}. ${chips(p.text)}</p>`; }).join('') : '';
+  return `<div class="pic thing">${pic(f.icon)}</div><h3>${f.name}</h3><p class="from">${what}</p><p>${(c === 'teas' ? TEA_LORE : CHARM_LORE)[k]}</p><p class="road"><b>${c === 'teas' ? 'In a fight' : 'What it does'}:</b> ${chips(f.text)}</p>`
+    + (f.catchText ? `<p class="catch"><b>The catch:</b> ${chips(f.catchText)}</p>` : '') + pairs;
+}
+// Opens the book: a chapter's list, or one page of it. `key` alone finds its own chapter among the lore pages.
+function openBook(c = ui.chapter ?? 'jumbies', key = '') {
+  const ch = CHAPTERS[c], got = pagesFound(c), one = key && ch.has(key);
+  ui.chapter = c;
+  if (one) {
+    const id = `${ch.kind}:${key}`, i = got.indexOf(key), near = d => got[(i + d + got.length) % got.length];
+    if (!found.read.includes(id)) { found.read.push(id); saveFound(); }
+    $('bookBody').innerHTML = `<div class="page">${pageHtml(c, key)}</div><div class="turn">${got.length > 1 ? `<button data-page="${near(-1)}" aria-label="Page before: ${ch.item(near(-1)).name}">‹</button>` : ''}<button data-page="">All ${ch.name.toLowerCase()}</button>${got.length > 1 ? `<button data-page="${near(1)}" aria-label="Next page: ${ch.item(near(1)).name}">›</button>` : ''}</div>`;
+  } else {
+    const n = bookCount(), art = k => (ch.kind === 'lore' ? `<span class="pic ${FOLKLORE[k].cls ?? ''}">${ART[FOLKLORE[k].art]}</span>` : `<span class="pic thing">${pic(ch.item(k).icon)}</span>`);
+    $('bookBody').innerHTML = talkHtml('anansi', `Every story in the world belong to Anansi. You find ${n.got} of ${n.all} so far. Walk the road and find the rest.`)
+      + `<div class="chapters" role="tablist">${Object.keys(CHAPTERS).map(x => `<button role="tab" aria-selected="${x === c}" class="${x === c ? 'on' : ''}" data-chapter="${x}">${CHAPTERS[x].name}<small>${pagesFound(x).length}/${CHAPTERS[x].keys.length}</small>${pagesFound(x).some(k => isNew(x, k)) ? '<i class="dot" title="New pages"></i>' : ''}</button>`).join('')}</div>`
+      + `<div class="pages">${[...got, ...ch.keys.filter(k => !ch.has(k))].map(k => (ch.has(k) ? `<button class="pg" data-page="${k}">${art(k)}${ch.item(k).name}${isNew(c, k) ? '<i class="new">New</i>' : ''}</button>`
+        : `<button class="pg locked" disabled>${art(k)}${c === 'jumbies' ? `<small>${whereIs(k)}</small>` : '<small>Not found yet</small>'}</button>`)).join('')}</div>`;
+  }
+  $('bookBack').textContent = ui.readFrom ? (C ? 'Back to the fight' : 'Back to the road') : 'Back';
   if ($('book').hidden) showScreen('book', true);
   $('book').scrollTop = 0;
+}
+// From a jumbie's or a charm's bubble: the road waits, and Back returns to it.
+function readAbout(c, key) {
+  if (app.state !== 'run' || busy) return;
+  placeTip(null);
+  app.state = 'paused';
+  ui.readFrom = true;
+  openBook(c, key);
 }
 
 // ---------- Account and leaderboard (js/arcade.js: Google sign-in through the Arcade's shared Supabase) ----------
@@ -1071,8 +1160,14 @@ function updateAccount() {
 }
 // Merges this device's best with the cloud save, and posts the best if this device hasn't yet (you played as a guest first).
 async function syncSave() {
-  const merged = await account.sync({ best }, (here, cloud) => ({ best: Math.max(here.best ?? 0, cloud.best ?? 0) }));
+  const both = (a = [], b = []) => [...new Set([...a, ...b])];
+  const merged = await account.sync({ best, book: [...book], found }, (here, cloud) => ({ ...cloud, best: Math.max(here.best ?? 0, cloud.best ?? 0), book: both(here.book, cloud.book),
+    found: { ...Object.fromEntries(['charms', 'teas', 'cards', 'kinds', 'read'].map(k => [k, both(here.found[k], cloud.found?.[k])])), beaten: mergeMax(here.found.beaten, cloud.found?.beaten) } }));
   best = merged.best ?? best;
+  for (const k of merged.book) book.add(k);
+  Object.assign(found, merged.found);
+  store.set('jr-book', [...book]);
+  saveFound();
   store.set('jr-best', best);
   if (best > store.get('jr-posted', 0)) { store.set('jr-posted', best); account.post(best); }
   if (app.state === 'menu') updateMain();
@@ -1142,7 +1237,8 @@ $('ui').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.board != null) return openBoard(b.dataset.board);
-  if (b.dataset.page != null) return openBook(b.dataset.page);
+  if (b.dataset.chapter) { sfx.click(); return openBook(b.dataset.chapter); }
+  if (b.dataset.page != null) { sfx.click(); return openBook(ui.chapter, b.dataset.page); }
   if (b.dataset.hero) return startRun(b.dataset.hero);
   if (b.dataset.mas) { store.set('jr-masPick', Math.max(0, Math.min(masOpen(), masPicked() + Number(b.dataset.mas)))); sfx.click(); return drawMas(); }
   const a = b.dataset.action;
@@ -1165,6 +1261,7 @@ $('ui').addEventListener('click', e => {
   else if (a === 'seedGo') playSeed();
   else if (a === 'back') back();
 });
+$('tip').addEventListener('click', e => { const b = e.target.closest('[data-read]'); if (b) readAbout(...b.dataset.read.split(':')); });
 $('game').addEventListener('click', e => {
   if (eatClick) { eatClick = false; return; } // the click a drag leaves behind isn't a tap
   if (app.state !== 'run') return;
@@ -1183,7 +1280,7 @@ $('game').addEventListener('click', e => {
   if (a === 'pause') return pauseGame();
   if (a === 'deck') return openDeck('deck');
   if (d.tea != null) return tapTea(Number(d.tea));
-  if (d.charm) { const ch = CHARMS[d.charm]; placeTip(`<b>${ch.name}</b><br>${charmLine(d.charm)}`, b, true); tipTimer = setTimeout(() => placeTip(null), 5000); return; }
+  if (d.charm) { const ch = CHARMS[d.charm]; placeTip(`<b>${ch.name}</b><br>${charmLine(d.charm)}<button class="readon" data-read="charms:${d.charm}">Read its page</button>`, b, true); tipTimer = setTimeout(() => placeTip(null), 5000); return; }
   if (d.offer != null) return chooseOffer(Number(d.offer));
   if (C) {
     if (d.hand != null) return select(Number(d.hand));
@@ -1316,6 +1413,7 @@ addEventListener('keydown', e => {
   if (k === 'escape' && app.state === 'run' && ui.look) return closeLook();
   if (k === 'escape' || k === 'p') {
     if (app.state === 'run') { e.preventDefault(); return pauseGame(); }
+    if (k === 'escape' && !$('book').hidden) { e.preventDefault(); return back(); }
     if (k === 'escape' && app.state === 'paused' && !$('pause').hidden) return resume();
     if (k === 'escape' && app.state === 'sheet') return closeDeck();
     return;
