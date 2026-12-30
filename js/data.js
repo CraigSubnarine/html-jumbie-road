@@ -693,7 +693,7 @@ const EVENTS = {
 };
 
 // ---------- Story (see ../jumbie-road-story.md). Every line is our own, written in the style. ----------
-// Who talks. Their portrait is assets/portraits/<key>.png once it's listed in PORTRAITS (until then the frame is blank).
+// Who talks. Their portrait is assets/portraits/<key>.png once it's listed in PORTRAITS (until then the frame shows their drawing).
 // The hero you're playing talks from the left, everyone else from the right. `you` is whichever hero you're playing.
 const PEOPLE = {
   moko: { name: 'Moko Jumbie' },

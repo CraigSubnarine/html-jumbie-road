@@ -994,7 +994,7 @@ function closeDeck() {
 }
 
 // ---------- Story: characters talk in a box with their portrait; the act card; the Folklore Book ----------
-const portrait = who => (PORTRAITS.includes(who) ? `<img src="assets/portraits/${who}.png" alt="">` : '');
+const portrait = who => (PORTRAITS.includes(who) ? `<img src="assets/portraits/${who}.png" alt="">` : ART[FOLKLORE[who]?.art ?? ENEMIES[who]?.art ?? who] ?? '');
 const talkHtml = (who, text) => {
   const hero = run?.hero ?? 'moko';
   if (who === 'you') who = hero; // a line either hero says
